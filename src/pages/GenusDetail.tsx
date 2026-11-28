@@ -4,9 +4,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Leaf,
-  Mountain,
   Bug,
-  Trees,
   ShieldQuestion,
   ShieldCheck,
   Camera,
@@ -55,20 +53,6 @@ const PLATFORM_LINKS = (genus: string): { label: string; to: string }[] => [
   { label: 'Field Station', to: '/ecosystems' },
   { label: 'Deception Lab', to: '/pollinators' },
 ];
-
-const EcologyRow: React.FC<{ icon: React.ReactNode; label: string; value: string }> = ({
-  icon,
-  label,
-  value,
-}) => (
-  <div className="flex items-start gap-3 py-3 border-b border-[#2f3b21]/10 last:border-0">
-    <span className="mt-0.5 text-[#5a6b3f]">{icon}</span>
-    <div>
-      <div className="font-mono text-[9px] tracking-[0.2em] uppercase text-[#8a8062]">{label}</div>
-      <div className="text-[14px] text-[#3a4630] leading-snug">{value}</div>
-    </div>
-  </div>
-);
 
 const NotFoundGenus: React.FC<{ name: string }> = ({ name }) => (
   <section className="max-w-[900px] mx-auto px-6 lg:px-10 py-24 text-center">
@@ -384,11 +368,9 @@ const GenusProfile: React.FC<{ name: string }> = ({ name }) => {
             </div>
           </section>}
 
-          <section aria-label="Genus ecology" className="max-w-[1200px] mx-auto px-6 lg:px-10 mt-12">
+          {(pollinators.length > 0 || fungalEdges > 0) && <section aria-label="Genus ecology" className="max-w-[1200px] mx-auto px-6 lg:px-10 mt-12">
             <h2 className="font-mono text-[10px] tracking-[0.28em] uppercase text-[#c9a24a] mb-3">Genus ecology</h2>
             <div className="rounded-2xl bg-[#f5f0e8] text-[#2f3b21] p-6">
-              <EcologyRow icon={<Trees className="h-4 w-4" />} label="Habitat" value={entry.ecology.habitat} />
-              <EcologyRow icon={<Mountain className="h-4 w-4" />} label="Elevation" value={entry.ecology.elevation} />
               {pollinators.length > 0 && (
                 <div className="py-3">
                   <h3 className="flex items-center gap-2 text-sm font-medium"><Bug className="h-4 w-4" />Reported pollinator associations</h3>
@@ -402,11 +384,9 @@ const GenusProfile: React.FC<{ name: string }> = ({ name }) => {
               {fungalEdges > 0 && (
                 <p className="py-2 text-sm">Fungal relationships in this graph result: {fungalEdges}.</p>
               )}
-              {(pollinators.length > 0 || fungalEdges > 0) && (
-                <a className="text-sm underline" href={genusGraphSourceUrl(entry.genus).href}>View the underlying graph records</a>
-              )}
+              <a className="text-sm underline" href={genusGraphSourceUrl(entry.genus).href}>View the underlying graph records</a>
             </div>
-          </section>
+          </section>}
 
           {/* Species plates */}
           <section className="max-w-[1200px] mx-auto px-6 lg:px-10 mt-14">
