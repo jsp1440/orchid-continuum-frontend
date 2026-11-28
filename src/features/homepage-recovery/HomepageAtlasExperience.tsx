@@ -6,9 +6,13 @@ import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion';
 import { fetchAtlasGenusSample, type AtlasOccurrencePoint } from '@/lib/orchidContinuum';
 import AtlasMiniMap from '@/components/orchid/AtlasMiniMap';
 const AtlasGlobe = lazy(() => import('@/features/atlas-next/AtlasGlobe'));
-class GlobeBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+const globeRecordColor = '#d4b34a';
+const mapRecordColor = '#c9a24a';
+const selectedRecordColor = '#ffffff';
+class GlobeBoundary extends Component<{ children: ReactNode; onUnavailable: () => void }, { failed: boolean }> {
   state = { failed: false };
   static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch() { this.props.onUnavailable(); }
   render() { return this.state.failed ? <p className="recovery-globe-fallback" role="status">This device could not display the globe. Use the 2D map or record list.</p> : this.props.children; }
 }
 export default function HomepageAtlasExperience() {
@@ -56,27 +60,30 @@ export default function HomepageAtlasExperience() {
     else if (view.scanned) summary = 'This page contained no displayable public locations for this genus.';
     else summary = 'The public Atlas returned no mapped records for this genus.';
     if (view.more) summary += ' Open the Atlas workspace to check the next page.';
-    summary += ' Occurrence data describe documented observations and may leave gaps in the geographic range.';
   }
   const point = points.find(item => item.id === selected);
   const href = featuredTaxonAtlasHref(genus);
   return <section ref={section} className="recovery-atlas" id="living-atlas" aria-labelledby="atlas-heading"><div className="recovery-width">
     <div className="recovery-section-heading"><div><p className="recovery-kicker">Follow the same genus into the world</p><h2 id="atlas-heading">The Living Atlas</h2></div><Link to={href}>Open the Atlas workspace ↗</Link></div>
-    <div className="recovery-atlas-layout"><div className="recovery-atlas-instrument">
+    <div className={points.length ? "recovery-atlas-layout" : undefined}>{points.length > 0 && <div className="recovery-atlas-instrument">
       <div className="recovery-controls" role="group" aria-label="Atlas view"><button aria-pressed={mode === 'globe'} onClick={() => setMode('globe')}>Globe</button><button aria-pressed={mode === 'map'} onClick={() => setMode('map')}>2D map</button>
-        {mode === 'globe' && <button disabled={reduced} aria-pressed={rotate && !reduced} onClick={() => setRotate(value => !value)}>{rotate && !reduced ? 'Stop rotation' : 'Rotate globe'}</button>}</div>
-      <div className="recovery-map-surface">{!points.length ? <p className="recovery-globe-fallback">{status === 'loading' ? 'Preparing the occurrence view…' : status === 'unavailable' ? 'Map data unavailable.' : 'No points to display on this page.'}</p> : mode === 'globe' ? globeUnavailable ? <p className="recovery-globe-fallback" role="status">This device could not display the globe. Use the 2D map or record list.</p> : visible ? <GlobeBoundary><Suspense fallback={<p className="recovery-globe-fallback">Preparing the globe…</p>}>
-        <AtlasGlobe marks={points.map(item => ({ id: item.id, lat: item.lat, lng: item.lng, radius: 0.6, color: item.id === selected ? '#ffffff' : '#d4b34a' }))}
+        {mode === 'globe' && !globeUnavailable && <button disabled={reduced} aria-pressed={rotate && !reduced} onClick={() => setRotate(value => !value)}>{rotate && !reduced ? 'Stop rotation' : 'Rotate globe'}</button>}</div>
+      <div className="recovery-map-surface">{mode === 'globe' ? globeUnavailable ? <p className="recovery-globe-fallback" role="status">This device could not display the globe. Use the 2D map or record list.</p> : visible ? <GlobeBoundary onUnavailable={() => setGlobeUnavailable(true)}><Suspense fallback={<p className="recovery-globe-fallback">Preparing the globe…</p>}>
+        <AtlasGlobe marks={points.map(item => ({ id: item.id, lat: item.lat, lng: item.lng, radius: 0.6, color: item.id === selected ? selectedRecordColor : globeRecordColor }))}
           focus={point ? { lat: point.lat, lng: point.lng, distance: 230 } : null} autoRotate={rotate && !reduced} onSelect={setSelected} onUnavailable={() => setGlobeUnavailable(true)} />
-      </Suspense></GlobeBoundary> : <p className="recovery-globe-fallback">Explore the globe here.</p> : <AtlasMiniMap points={points} title={`${genus} · returned occurrence records`} atlasHref={href} cap={500} />}</div>
-    </div><div className="recovery-atlas-story"><h3>Where has <i>{genus}</i> been recorded?</h3>
-      <p>Move around the globe, switch to the map, or select a record. The photographs above and the Atlas share the same genus.</p>
+      </Suspense></GlobeBoundary> : null : <AtlasMiniMap points={points} pointColor={mapRecordColor} title={`${genus} · returned occurrence records`} atlasHref={href} cap={500} />}</div>
+    </div>}<div className="recovery-atlas-story"><h3>Where has <i>{genus}</i> been recorded?</h3>
       <p role="status">{summary}</p>
       {status === 'unavailable' && <button onClick={() => setAttempt(value => value + 1)}>Retry occurrence records</button>}
-      <p className="recovery-note">Locations pass through the existing public sensitivity and uncertainty policy. Detailed locality text is withheld here.</p>
+      {points.length > 0 && <>
+        <p className="recovery-note">{mode === 'map' ? 'Drag to pan and pinch to zoom. ' : !globeUnavailable && 'Drag to rotate, pinch to zoom, or tap a record. '}Locations are generalized to protect sensitive sites and reflect uncertainty.</p>
+        {(mode === 'map' || !globeUnavailable) && <ul aria-label="Map legend" className="recovery-map-legend">
+          <li><span aria-hidden="true" style={{ backgroundColor: mode === 'map' ? mapRecordColor : globeRecordColor }} />Recorded occurrence</li>
+          {mode === 'globe' && point && <li><span aria-hidden="true" style={{ backgroundColor: selectedRecordColor }} />Selected occurrence</li>}
+        </ul>}
+      </>}
       {points.length > 0 && <label className="recovery-record-picker">Inspect a returned record<select aria-label="Select occurrence record" value={selected || ''} onChange={event => setSelected(event.target.value || null)}><option value="">Choose a record</option>{points.map((item, index) => <option key={`${item.id}-${index}`} value={item.id}>{index + 1}. {item.canonicalName} · {item.country || 'Country not supplied'}</option>)}</select></label>}
-      {point && <p role="status"><i>{point.canonicalName}</i> · {point.country || 'Country not supplied'} · Occurrence service record {point.id}. A plotted record does not establish habitat suitability or a verified identification.</p>}
-      <details><summary>Beyond occurrence points</summary><p>The recovered Atlas blueprint connects climate, terrain, geology, soils, water, habitat change, ecological relationships, and time. These layers require traceable datasets and scientific interpretation.</p><p>This homepage preview implements the occurrence view. It does not yet implement those thematic layers. The Atlas workspace contains the existing scale and question controls.</p></details>
+      {point && <p role="status"><i>{point.canonicalName}</i> · {point.country || 'Country not supplied'} · Occurrence service record {point.id}.</p>}
       <Link to={featuredTaxonAtlasNextHref(genus)}>Explore {genus} in Atlas Next ↗</Link>
     </div></div>
   </div></section>;

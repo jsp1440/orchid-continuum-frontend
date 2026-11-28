@@ -46,14 +46,38 @@ it('uses one bounded public page and retains only matching, server-projected rec
   expect(points[0]).toMatchObject({ id: '1', canonicalName: 'Alpha fixture', lat: 12.5, lng: 45.5 });
   expect(JSON.stringify(points)).not.toContain('withheld detail');
   expect(host.textContent).toContain('1 mapped record');
+  expect(host.querySelector('.recovery-map-surface')).not.toBeNull();
+  expect(host.querySelector('[aria-label="Map legend"]')?.textContent).toBe('Recorded occurrence');
+  expect(host.textContent).toContain('Drag to pan and pinch to zoom');
   expect(host.textContent).toContain('check the next page');
   expect(host.querySelector('a')?.getAttribute('href')).toBe('/atlas?genera=Alpha');
+});
+
+it('keys the globe selection and only shows a selected swatch where it is drawn', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => response({ items: [occurrence(1)] })));
+  await render();
+  const legend = host.querySelector('[aria-label="Map legend"]')!;
+  expect(legend.textContent).toBe('Recorded occurrence');
+  expect(host.textContent).toContain('Drag to rotate, pinch to zoom, or tap a record');
+  const picker = host.querySelector('select')!;
+  act(() => {
+    picker.value = '1';
+    picker.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  expect(legend.textContent).toBe('Recorded occurrenceSelected occurrence');
+  expect(legend.querySelectorAll('span')[1].style.backgroundColor).toBe('rgb(255, 255, 255)');
+  mapView();
+  expect(legend.textContent).toBe('Recorded occurrence');
 });
 
 it('reports an empty successful page independently from service failure', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => response({ items: [], scanned: 0, next_offset: null })));
   await render();
   expect(host.textContent).toContain('returned no mapped records');
+  expect(host.querySelectorAll('[role="status"]')).toHaveLength(1);
+  expect(host.querySelector('[aria-label="Atlas view"]')).toBeNull();
+  expect(host.querySelector('.recovery-map-surface')).toBeNull();
+  expect(host.querySelector('[aria-label="Map legend"]')).toBeNull();
   expect(host.textContent).not.toContain('Retry occurrence records');
 });
 
@@ -74,6 +98,8 @@ it.each(['malformed page', 'HTTP 503'])('offers retry after %s and restores the 
   await render();
   await act(async () => { await vi.runAllTimersAsync(); });
   expect(host.textContent).not.toContain('returned no mapped records');
+  expect(host.querySelectorAll('[role="status"]')).toHaveLength(1);
+  expect(host.querySelector('[aria-label="Atlas view"]')).toBeNull();
   restored = true;
   const retry = Array.from(host.querySelectorAll('button')).find(button => button.textContent === 'Retry occurrence records')!;
   await act(async () => retry.click());

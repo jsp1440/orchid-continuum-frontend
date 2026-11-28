@@ -1,5 +1,15 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+kvhoAAAAASUVORK5CYII=', 'base64');
+async function servePublicOccurrence(page: Page) {
+  await page.route('**/atlas/public/occurrences?**', route => {
+    const genus = new URL(route.request().url()).searchParams.get('genus');
+    return route.fulfill({ json: { items: [{
+      id: 1, genus, scientific_name: `${genus} fixture`, species: 'fixture', country: 'Testland',
+      conservation_status: 'CR', location: { cell_lat: 12.5, cell_lng: 45.5, cell_deg: 1 },
+    }], scanned: 1, next_offset: null } });
+  });
+}
+
 for (const viewport of [{ width: 1366, height: 1024 }, { width: 1024, height: 768 }, { width: 390, height: 844 }]) {
   test(`homepage blueprint preview selection and Atlas continuity at ${viewport.width}px`, async ({ page }) => {
     await page.setViewportSize(viewport);
@@ -21,6 +31,7 @@ for (const viewport of [{ width: 1366, height: 1024 }, { width: 1024, height: 76
         ...(name === 'bella' ? { license: 'CC BY-ND 4.0', licence_url: 'https://creativecommons.org/licenses/by-nd/4.0/', unmodified_only: true } : { unmodified_only: false }),
       })) } });
     });
+    await servePublicOccurrence(page);
     await page.goto('/homepage-recovery-preview');
     await expect(page.getByRole('heading', { level: 1 })).toContainText('Discover the hidden relationships');
     if (viewport.width < 1280) await expect(page.getByRole('button', { name: 'Toggle navigation' })).toBeVisible();
@@ -57,13 +68,7 @@ for (const viewport of [{ width: 1366, height: 1024 }, { width: 1024, height: 76
 
 test('offers a truthful fallback when WebGL is unavailable', async ({ page }) => {
   await page.route('**/*', route => ['127.0.0.1', 'localhost'].includes(new URL(route.request().url()).hostname) ? route.continue() : route.abort());
-  await page.route('**/atlas/public/occurrences?**', route => {
-    const genus = new URL(route.request().url()).searchParams.get('genus');
-    return route.fulfill({ json: { items: [{
-      id: 1, genus, scientific_name: `${genus} fixture`, species: 'fixture', country: 'Testland',
-      conservation_status: 'CR', location: { cell_lat: 12.5, cell_lng: 45.5, cell_deg: 1 },
-    }], scanned: 1, next_offset: null } });
-  });
+  await servePublicOccurrence(page);
   await page.addInitScript(() => {
     const original = HTMLCanvasElement.prototype.getContext;
     Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', { value: function(contextId: string, ...args: unknown[]) {
