@@ -482,7 +482,7 @@ const AtlasNextShell: React.FC = () => {
       </nav>
 
       <div
-        className={`pointer-events-auto absolute bottom-24 left-4 right-4 z-20 md:bottom-6 md:left-24 md:right-auto md:max-w-[400px] ${
+        className={`pointer-events-auto absolute bottom-24 left-4 right-4 z-20 md:bottom-6 md:left-56 md:right-[292px] md:max-w-[400px] ${
           guideStep ? 'hidden' : ''
         }`}
       >
