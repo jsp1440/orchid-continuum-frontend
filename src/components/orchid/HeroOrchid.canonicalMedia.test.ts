@@ -22,7 +22,7 @@ describe('HeroOrchid canonical media contract', () => {
   });
 
   it('does not advertise unsupported dependency claims in the hero promise', () => {
-    expect(source).toContain('followed through the evidence the Continuum actually holds');
+    expect(source).toContain('href="#species-in-focus"');
     expect(source).not.toContain('everything it depends on');
   });
 });
