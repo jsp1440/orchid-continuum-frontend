@@ -55,6 +55,27 @@ describe('normalizeGenusGraphEvidence', () => {
     expect(result?.speciesLinks).toEqual([{ species: 'Cattleya aclandiae', edgeId: 7, taxonomyId: '123' }]);
   });
 
+  it('shows only evidenced pollinator pairs for orchids in the focal taxonomy, once per pair', () => {
+    const member = { id: 100, from: 1, to: 2, edge_type: 'genus_contains_species',
+      provenance: { source_table: 'public.taxonomy_species', source_pk: '21' } };
+    const association = { id: 101, from: 2, to: 3, edge_type: 'associated_with_pollinator',
+      evidence_class: 'normalized', provenance: { source_table: 'oc_interactions.orchid_interaction_edges', source_pk: '22' } };
+    const result = normalizeGenusGraphEvidence({
+      ...validPayload, focal_node: { id: 1, label: 'Catasetum' },
+      nodes: [
+        { id: 2, node_type: 'taxon', label: 'Catasetum discolor' },
+        { id: 3, node_type: 'pollinator', label: 'Eulaema meriana', payload: { locality: 'withheld' } },
+        { id: 4, node_type: 'pollinator', label: 'Eulaema cingulata' },
+      ],
+      edges: [member, association, association, { ...association, from: 8, to: 4 },
+        { ...association, to: 4, edge_type: 'flower_visited_by' },
+        { ...association, to: 4, evidence_class: 'candidate' },
+        { ...association, to: 4, provenance: {} }],
+    });
+    expect(result?.pollinatorAssociations).toEqual([{ species: 'Catasetum discolor', partner: 'Eulaema meriana' }]);
+    expect(normalizeGenusGraphEvidence(validPayload)?.pollinatorAssociations).toEqual([]);
+  });
+
   it('rejects malformed graph counts instead of presenting invented evidence', () => {
     expect(normalizeGenusGraphEvidence({
       ...validPayload,

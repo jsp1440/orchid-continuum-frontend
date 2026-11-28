@@ -6,8 +6,6 @@ import {
   Leaf,
   Mountain,
   Bug,
-  Sprout,
-  MapPin,
   Trees,
   ShieldQuestion,
   ShieldCheck,
@@ -19,20 +17,14 @@ import Footer from '@/components/orchid/Footer';
 import FallbackImage from '@/components/orchid/FallbackImage';
 import HeroCarousel from '@/components/orchid/HeroCarousel';
 import ImageSourceIndicator from '@/components/orchid/ImageSourceIndicator';
-import GenusOccurrenceMap from '@/components/orchid/GenusOccurrenceMap';
-import NeighborGeneraSection from '@/components/orchid/NeighborGeneraSection';
 import useSpeciesFavorites from '@/hooks/useSpeciesFavorites';
-import { supabase } from '@/lib/supabase';
 import {
-  deriveEcologicalEvidence,
   authoredScientificName,
   buildRepresentativePlates,
   displayScientificName,
   hasAuthorship,
-  EVIDENCE_STATE_LABEL,
-  type EcologicalEvidence,
 } from '@/lib/genusProfileDataQuality';
-import { fetchGenusGraphEvidence, type GenusGraphResult } from '@/lib/knowledgeGraph';
+import { fetchGenusGraphEvidence, genusGraphSourceUrl, type GenusGraphResult } from '@/lib/knowledgeGraph';
 import {
   genusProfileAtlasHref,
   genusProfileCalyxHref,
@@ -47,21 +39,12 @@ import {
   binomialOf,
   buildValidatedSet,
   isValidatedName,
-  buildLocalNarrative,
   warmBackends,
   type GenusEntry,
   type GenusImage,
   type ImageSource,
 } from '@/lib/genusData';
 
-
-/**
- * GenusDetail — dedicated /genus/:name page.
- *
- * Hero (name, family, tribe, species count, description) over a deep-green
- * field, a static distribution map, a grid of species plates, and an ecology
- * panel. Cross-platform navigation to the wider Continuum.
- */
 
 const PLATFORM_LINKS = (genus: string): { label: string; to: string }[] => [
   { label: 'Atlas', to: genusProfileAtlasHref(genus) },
@@ -73,65 +56,6 @@ const PLATFORM_LINKS = (genus: string): { label: string; to: string }[] => [
   { label: 'Deception Lab', to: '/pollinators' },
 ];
 
-// Approximate label coordinates (percent of the SVG viewport) for regions.
-const REGION_DOTS: Record<string, { x: number; y: number }> = {
-  Ecuador: { x: 27, y: 58 },
-  Colombia: { x: 28, y: 53 },
-  Peru: { x: 29, y: 62 },
-  Bolivia: { x: 31, y: 66 },
-  Brazil: { x: 35, y: 64 },
-  Venezuela: { x: 30, y: 50 },
-  'Central America': { x: 22, y: 48 },
-  Mesoamerica: { x: 20, y: 46 },
-  Caribbean: { x: 28, y: 45 },
-  Himalaya: { x: 68, y: 42 },
-  'SE Asia': { x: 76, y: 54 },
-  Australia: { x: 84, y: 74 },
-  'Pacific Islands': { x: 92, y: 60 },
-  'New Guinea': { x: 86, y: 62 },
-  Africa: { x: 53, y: 60 },
-};
-
-const DistributionMap: React.FC<{ regions: string[] }> = ({ regions }) => (
-  <div className="rounded-2xl overflow-hidden border border-[#2f3b21]/15 bg-[#eef3e3]">
-    <div className="relative w-full" style={{ aspectRatio: '2 / 1' }}>
-      <svg viewBox="0 0 100 50" className="absolute inset-0 w-full h-full">
-        {/* Stylised land masses (decorative) */}
-        <g fill="#cdd9b8" stroke="#b9c9a0" strokeWidth="0.2">
-          <path d="M8,14 Q14,8 24,12 Q30,18 26,26 Q20,34 16,30 Q9,24 8,14 Z" />
-          <path d="M24,30 Q30,28 30,38 Q28,46 24,46 Q21,40 24,30 Z" />
-          <path d="M44,12 Q54,8 60,14 Q60,24 54,30 Q48,34 46,26 Q42,18 44,12 Z" />
-          <path d="M62,12 Q76,8 86,16 Q90,24 84,30 Q74,30 68,24 Q62,18 62,12 Z" />
-          <path d="M80,34 Q88,32 90,38 Q88,42 82,40 Q79,37 80,34 Z" />
-        </g>
-        {regions.map((r) => {
-          const dot = REGION_DOTS[r];
-          if (!dot) return null;
-          const cx = (dot.x / 100) * 100;
-          const cy = (dot.y / 100) * 50;
-          return (
-            <g key={r}>
-              <circle cx={cx} cy={cy} r="2.4" fill="#c9a24a" opacity="0.25" />
-              <circle cx={cx} cy={cy} r="1.1" fill="#b08a1e" stroke="#fff" strokeWidth="0.3" />
-            </g>
-          );
-        })}
-      </svg>
-    </div>
-    <div className="flex flex-wrap gap-2 p-4 border-t border-[#2f3b21]/10 bg-[#f5f0e8]">
-      {regions.map((r) => (
-        <span
-          key={r}
-          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#2f3b21]/[0.06] font-mono text-[10px] tracking-[0.14em] uppercase text-[#3a4630]"
-        >
-          <MapPin className="h-3 w-3 text-[#b08a1e]" />
-          {r}
-        </span>
-      ))}
-    </div>
-  </div>
-);
-
 const EcologyRow: React.FC<{ icon: React.ReactNode; label: string; value: string }> = ({
   icon,
   label,
@@ -142,49 +66,6 @@ const EcologyRow: React.FC<{ icon: React.ReactNode; label: string; value: string
     <div>
       <div className="font-mono text-[9px] tracking-[0.2em] uppercase text-[#8a8062]">{label}</div>
       <div className="text-[14px] text-[#3a4630] leading-snug">{value}</div>
-    </div>
-  </div>
-);
-
-const EVIDENCE_BADGE_STYLE: Record<EcologicalEvidence['state'], string> = {
-  available: 'border-[#2f6b3f]/40 bg-[#2f6b3f]/10 text-[#2f6b3f]',
-  provisional: 'border-[#a37a1c]/40 bg-[#c9a24a]/12 text-[#7b5c12]',
-  unavailable: 'border-[#2f3b21]/25 bg-[#2f3b21]/[0.06] text-[#6a705c]',
-};
-
-/**
- * An ecological relationship row that states WHAT KIND of evidence backs it.
- *
- * `available`   — the canonical Continuum knowledge graph links records here.
- * `provisional` — only the curated genus-level field-guide summary exists. It
- *                 is genus-scope and is not verified for every species shown.
- * `unavailable` — nothing is claimed; the reason distinguishes "no linked
- *                 record yet" from "the evidence service did not answer".
- */
-const EcologyEvidenceRow: React.FC<{
-  icon: React.ReactNode;
-  label: string;
-  evidence: EcologicalEvidence;
-}> = ({ icon, label, evidence }) => (
-  <div className="flex items-start gap-3 py-3 border-b border-[#2f3b21]/10 last:border-0">
-    <span className="mt-0.5 text-[#5a6b3f]">{icon}</span>
-    <div className="min-w-0">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="font-mono text-[9px] tracking-[0.2em] uppercase text-[#8a8062]">{label}</span>
-        <span
-          className={`inline-flex items-center rounded-full border px-2 py-0.5 font-mono text-[8px] tracking-[0.14em] uppercase ${EVIDENCE_BADGE_STYLE[evidence.state]}`}
-        >
-          {EVIDENCE_STATE_LABEL[evidence.state]}
-        </span>
-      </div>
-      <div className="mt-1 text-[14px] text-[#3a4630] leading-snug">{evidence.detail}</div>
-      {evidence.scope === 'genus' && (
-        <div className="mt-1 text-[12px] leading-snug text-[#6a705c]">
-          {evidence.reason === 'linked-evidence'
-            ? 'Genus-scope evidence from the Continuum knowledge graph. It is not a verified claim about every species below.'
-            : 'Curated genus-scope summary held in this application. It is not Continuum evidence and is not verified per species.'}
-        </div>
-      )}
     </div>
   </div>
 );
@@ -210,8 +91,7 @@ const NotFoundGenus: React.FC<{ name: string }> = ({ name }) => (
   </section>
 );
 
-const GenusDetail: React.FC = () => {
-  const { name = '' } = useParams();
+const GenusProfile: React.FC<{ name: string }> = ({ name }) => {
   const entry: GenusEntry | undefined = useMemo(() => lookupGenus(name), [name]);
   // Full trusted-image list for this genus (from /images/genus/{genus}). The
   // FIRST entry feeds the large featured hero image; the whole list builds the
@@ -236,10 +116,6 @@ const GenusDetail: React.FC = () => {
 
   // Session favorites (heart / bookmark) — shared across cards & the tab.
   const { isFavorite, toggleFavorite, count: favoriteCount } = useSpeciesFavorites();
-
-  // AI-generated narrative for the featured genus (Claude via edge function).
-  const [narrative, setNarrative] = useState<string>('');
-  const [narrativeLoading, setNarrativeLoading] = useState(false);
 
   // Species whose every candidate image URL failed to load (after fallbacks).
   // Such cards are REMOVED from the grid entirely rather than left showing the
@@ -337,6 +213,7 @@ const GenusDetail: React.FC = () => {
       });
 
 
+    setFailedSpecies(new Set());
     setGraphEvidence(null);
     fetchGenusGraphEvidence(entry.genus, ctrl.signal)
       .then((result) => {
@@ -360,37 +237,6 @@ const GenusDetail: React.FC = () => {
     return () => ctrl.abort();
   }, [entry]);
 
-  // Fetch the AI genus narrative (Claude Sonnet via the genus-narrative edge fn).
-  // If the edge function is unavailable / returns nothing, fall back to a warm,
-  // science-grounded narrative composed locally from the curated ecology data
-  // so the Field Note block ALWAYS renders a real summary rather than an empty
-  // box.
-  useEffect(() => {
-    if (!entry) return;
-    let cancelled = false;
-    setNarrative('');
-    setFailedSpecies(new Set()); // reset per-genus failed-image tracking
-    setNarrativeLoading(true);
-    const fallback = buildLocalNarrative(entry);
-    supabase.functions
-      .invoke('genus-narrative', { body: { genus: entry.genus } })
-      .then(({ data, error }) => {
-        if (cancelled) return;
-        const text = (data as { narrative?: string } | null)?.narrative;
-        setNarrative(!error && text ? text : fallback);
-      })
-      .catch(() => {
-        if (!cancelled) setNarrative(fallback);
-      })
-      .finally(() => {
-        if (!cancelled) setNarrativeLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [entry]);
-
-
   // Mark a species as failed once every candidate image URL has been exhausted.
   const handlePlateSettled = (species: string, success: boolean) => {
     if (success) return;
@@ -401,20 +247,6 @@ const GenusDetail: React.FC = () => {
       return next;
     });
   };
-
-  // DIAGNOSTIC: print the EXACT object fetchGenusImages returned for this genus
-  // right before the hero renders, so the binding can be verified against the
-  // real runtime shape (array of { scientific_name, image_url, image_urls }).
-  if (entry) {
-    console.log(
-      `[GenusDetail] fetchGenusImages("${entry.genus}") returned:`,
-      images,
-      '\n  → images[0]?.image_url =', images[0]?.image_url,
-      '\n  → images[1]?.image_url =', images[1]?.image_url,
-      '\n  → images[2]?.image_url =', images[2]?.image_url,
-      '\n  → heroUrls (ordered candidates) =', heroUrls,
-    );
-  }
 
   // When the backbone is non-empty, hide plates whose species isn't confirmed.
   // When it's empty (endpoint unpopulated), keep all plates but flag them.
@@ -449,48 +281,14 @@ const GenusDetail: React.FC = () => {
       },
     });
 
-    return representative.filter((plate) => {
-      // Skip plates whose every candidate image failed to load.
-      if (failedSpecies.has(plate.entry.species)) return false;
-      // Once images have loaded, skip plates with NO candidate image left.
-      if (!imagesLoading && plate.urls.length === 0) return false;
-      return true;
-    });
-  }, [entry, validatedSet, failedSpecies, imageMap, imagesLoading]);
+    return representative.filter((plate) => plate.urls.length > 0 && !failedSpecies.has(plate.entry.species));
+  }, [entry, validatedSet, failedSpecies, imageMap]);
 
-  /**
-   * Ecological relationships, expressed as evidence states rather than as
-   * universal genus-wide assertions. `available` requires canonical Continuum
-   * linkage; the curated field-guide text can only ever be `provisional`.
-   */
-  const pollinatorEvidence = useMemo(() => {
-    const domain =
-      graphEvidence?.status === 'ok'
-        ? graphEvidence.evidence.domains.find((d) => d.domain === 'pollinators')
-        : undefined;
-    return deriveEcologicalEvidence({
-      serviceAnswered: graphEvidence !== null && graphEvidence.status !== 'unavailable',
-      hasLinkedEvidence: Boolean(domain && (domain.nodes > 0 || domain.edges > 0)),
-      linkedSummary: domain
-        ? `${domain.nodes} linked pollination nodes · ${domain.edges} relationships in the Continuum graph`
-        : null,
-      curatedGenusSummary: entry?.ecology.pollinatorGuild ?? null,
-    });
-  }, [graphEvidence, entry]);
-
-  const mycorrhizalEvidence = useMemo(
-    () =>
-      // The knowledge-graph contract exposes no mycorrhizal domain, so no
-      // canonical linkage can be claimed here yet. The curated summary is
-      // therefore surfaced as provisional, genus-scope context.
-      deriveEcologicalEvidence({
-        serviceAnswered: graphEvidence !== null && graphEvidence.status !== 'unavailable',
-        hasLinkedEvidence: false,
-        curatedGenusSummary: entry?.ecology.mycorrhizal ?? null,
-      }),
-    [graphEvidence, entry],
-  );
-
+  const evidence = graphEvidence?.status === 'ok' && graphEvidence.evidence.genus === entry?.genus
+    ? graphEvidence.evidence
+    : null;
+  const pollinators = evidence?.pollinatorAssociations ?? [];
+  const fungalEdges = evidence?.ecologicalDomains?.find(({ domain }) => domain === 'mycorrhiza')?.edges ?? 0;
 
   return (
     <div
@@ -506,10 +304,6 @@ const GenusDetail: React.FC = () => {
       {!entry ? (
         <main className="pt-28 pb-20">
           <NotFoundGenus name={name} />
-          {/* Even without a curated profile, the co-occurring neighbour view
-              is fully dynamic (occurrence Atlas + cache) and works for ANY
-              genus name — so we still render the explorable neighbour map. */}
-          {name && <NeighborGeneraSection genus={name} />}
         </main>
       ) : (
         <main className="pt-28 pb-24">
@@ -554,7 +348,7 @@ const GenusDetail: React.FC = () => {
               images[0] silently yields to images[1]/[2]), and — once 2+ photos
               are confirmed — slowly crossfades through the top 5 every 3
               minutes with each image fully loaded before its transition. */}
-          <section className="max-w-[1200px] mx-auto px-6 lg:px-10 mt-10">
+          {heroUrls.length > 0 && <section hidden={!heroRecord} className="max-w-[1200px] mx-auto px-6 lg:px-10 mt-10">
             <div className="relative w-full overflow-hidden rounded-3xl border border-[#c9a24a]/25 bg-[#13241a]" style={{ aspectRatio: '16 / 7' }}>
               <HeroCarousel
                 urls={heroUrls}
@@ -588,82 +382,35 @@ const GenusDetail: React.FC = () => {
                 )}
               </div>
             </div>
-          </section>
+          </section>}
 
-          {/* AI species narrative — Claude-generated, 2-3 sentences. Off-white
-              serif text on a dark-green field with a gold left-border accent. */}
-          {(narrative || narrativeLoading) && (
-            <section className="max-w-[1200px] mx-auto px-6 lg:px-10 mt-8">
-              <div
-                className="rounded-r-xl bg-[#13241a] border-l-4 border-[#c9a24a] px-6 py-5"
-                style={{ fontFamily: 'Georgia, "Cormorant Garamond", serif' }}
-              >
-                <div className="font-mono text-[10px] tracking-[0.28em] uppercase text-[#c9a24a]/85 mb-2">
-                  Field Note · genus-level context
+          <section aria-label="Genus ecology" className="max-w-[1200px] mx-auto px-6 lg:px-10 mt-12">
+            <h2 className="font-mono text-[10px] tracking-[0.28em] uppercase text-[#c9a24a] mb-3">Genus ecology</h2>
+            <div className="rounded-2xl bg-[#f5f0e8] text-[#2f3b21] p-6">
+              <EcologyRow icon={<Trees className="h-4 w-4" />} label="Habitat" value={entry.ecology.habitat} />
+              <EcologyRow icon={<Mountain className="h-4 w-4" />} label="Elevation" value={entry.ecology.elevation} />
+              {pollinators.length > 0 && (
+                <div className="py-3">
+                  <h3 className="flex items-center gap-2 text-sm font-medium"><Bug className="h-4 w-4" />Reported pollinator associations</h3>
+                  <ul className="mt-2 list-disc pl-6 text-sm">
+                    {pollinators.map(({ species, partner }) => (
+                      <li key={species + ':' + partner}><i>{species}</i> — <i>{partner}</i></li>
+                    ))}
+                  </ul>
                 </div>
-                <p className="mb-3 font-mono text-[10px] leading-[1.6] tracking-[0.06em] text-[#a9b896]">
-                  This note describes <span className="italic">{entry.genus}</span> as a genus. It is
-                  not a species-specific account and does not change with the photograph shown above.
-                </p>
-                {narrative ? (
-                  <p className="text-[#f3eee2]" style={{ fontSize: '16px', lineHeight: 1.65 }}>
-                    {narrative}
-                  </p>
-                ) : (
-                  <p className="text-[#a9b896] italic" style={{ fontSize: '16px' }}>
-                    Composing a field note about {entry.genus}…
-                  </p>
-                )}
-              </div>
-            </section>
-          )}
-
-
-
-          {/* Map + ecology */}
-          <section className="max-w-[1200px] mx-auto px-6 lg:px-10 mt-12 grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div className="lg:col-span-2">
-              <div className="font-mono text-[10px] tracking-[0.28em] uppercase text-[#c9a24a] mb-3">
-                Occurrences &amp; ecological partners
-              </div>
-              <GenusOccurrenceMap genus={entry.genus} regions={entry.regions} />
-              {/* Static label-map kept as a compact legend strip below the globe. */}
-              <div className="mt-4">
-                <DistributionMap regions={entry.regions} />
-              </div>
-            </div>
-            <div>
-              <div className="font-mono text-[10px] tracking-[0.28em] uppercase text-[#c9a24a] mb-3">
-                Ecology
-              </div>
-              <div className="rounded-2xl bg-[#f5f0e8] text-[#2f3b21] border border-[#2f3b21]/12 p-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-x-6">
-                <EcologyEvidenceRow
-                  icon={<Bug className="h-4 w-4" />}
-                  label="Pollinator guild"
-                  evidence={pollinatorEvidence}
-                />
-                <EcologyEvidenceRow
-                  icon={<Sprout className="h-4 w-4" />}
-                  label="Mycorrhizal partners"
-                  evidence={mycorrhizalEvidence}
-                />
-                <EcologyRow
-                  icon={<Mountain className="h-4 w-4" />}
-                  label="Elevation range"
-                  value={entry.ecology.elevation}
-                />
-                <EcologyRow
-                  icon={<Trees className="h-4 w-4" />}
-                  label="Habitat type"
-                  value={entry.ecology.habitat}
-                />
-              </div>
+              )}
+              {fungalEdges > 0 && (
+                <p className="py-2 text-sm">Fungal relationships in this graph result: {fungalEdges}.</p>
+              )}
+              {(pollinators.length > 0 || fungalEdges > 0) && (
+                <a className="text-sm underline" href={genusGraphSourceUrl(entry.genus).href}>View the underlying graph records</a>
+              )}
             </div>
           </section>
 
           {/* Species plates */}
           <section className="max-w-[1200px] mx-auto px-6 lg:px-10 mt-14">
-            <div className="flex items-center justify-between gap-4 mb-4">
+            {visiblePlates.length > 0 && <div className="flex items-center justify-between gap-4 mb-4">
               <div className="font-mono text-[10px] tracking-[0.28em] uppercase text-[#c9a24a]">
                 Species Plates
               </div>
@@ -673,7 +420,7 @@ const GenusDetail: React.FC = () => {
                   {favoriteCount} saved this session
                 </span>
               )}
-            </div>
+            </div>}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">
               {visiblePlates.map(({ entry: plate, urls, displayName, authoredName }) => {
@@ -701,25 +448,12 @@ const GenusDetail: React.FC = () => {
                     className="group rounded-2xl overflow-hidden bg-[#f5f0e8] text-[#2f3b21] border border-[#2f3b21]/12 hover:border-[#c9a24a]/60 transition-colors flex flex-col"
                   >
                     <div className="relative aspect-[4/3] bg-[#eae3d2]">
-                      {urls.length > 0 ? (
-                        <FallbackImage
-                          urls={urls}
-                          alt={displayName}
-                          onSettled={(ok) => handlePlateSettled(plate.species, ok)}
-                          className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-[1.03]"
-                        />
-                      ) : (
-                        <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#1a2e1a] text-[#C9A84C]">
-                          <span className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#C9A84C]/40">
-                            <Leaf className="h-4 w-4" strokeWidth={1.25} />
-                          </span>
-                          <span className="mt-2 px-3 text-center font-mono text-[8px] tracking-[0.18em] uppercase leading-[1.6] text-[#C9A84C]">
-                            Image pending · Orchid
-                            <br />
-                            Continuum approved library
-                          </span>
-                        </div>
-                      )}
+                      <FallbackImage
+                        urls={urls}
+                        alt={displayName}
+                        onSettled={(ok) => handlePlateSettled(plate.species, ok)}
+                        className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 group-hover:scale-[1.03]"
+                      />
                       {/* Verification badge.
                           A plate backed by an image from v_orchid_images_trusted
                           (i.e. `trusted` matched) is a reviewed, backbone-joined
@@ -812,12 +546,6 @@ const GenusDetail: React.FC = () => {
             </div>
           </section>
 
-          {/* Co-occurring neighbour genera — full explorable view (overlap
-              map + relationship cards). Expands the homepage four-card
-              preview into the complete neighbour community for this genus. */}
-          <NeighborGeneraSection genus={entry.genus} />
-
-
           {/* Cross-platform nav */}
           <section className="max-w-[1200px] mx-auto px-6 lg:px-10 mt-16 pt-10 border-t border-white/10">
             <div className="font-mono text-[10px] tracking-[0.28em] uppercase text-[#a9b896] mb-4">
@@ -844,4 +572,7 @@ const GenusDetail: React.FC = () => {
   );
 };
 
-export default GenusDetail;
+export default function GenusDetail() {
+  const { name = '' } = useParams();
+  return <GenusProfile key={name.toLowerCase()} name={name} />;
+}
