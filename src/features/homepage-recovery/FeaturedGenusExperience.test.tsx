@@ -220,6 +220,9 @@ it('continues a bounded unattended scan when the initial pages contain no displa
   }));
   render(); await settle();
   expect(cursors).toEqual([null, 'first', 'second']);
+  expect(host.querySelectorAll('[role="status"]')).toHaveLength(1);
+  expect(host.querySelector('figure')).toBeNull();
+  expect(host.querySelector('[aria-label="Next species"]')).toBeNull();
   expect(host.textContent).not.toContain('No displayable photographs');
   expect(host.textContent).toContain('More photo pages to search');
   expect(host.textContent).toContain('Continue searching for photographs');

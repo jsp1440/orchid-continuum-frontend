@@ -37,6 +37,7 @@ export type EcologicalDomainEvidence = {
 export type GenusGraphEvidence = {
   genus: string;
   speciesLinks?: Array<{ species: string; edgeId: number; taxonomyId: string }>;
+  pollinatorAssociations?: Array<{ species: string; partner: string }>;
   domains: DomainEvidence[];
   /**
    * Canonical ecological coverage returned by the backend graph vocabulary.
@@ -89,17 +90,20 @@ function normalizeDomainCoverage<TDomain extends string>(
   return normalized;
 }
 
-// Only the public genus-to-species backbone is projected. Other node payloads
-// can carry locality or unreviewed material and are never sent to the view.
-function genusSpeciesLinks(payload: JsonRecord, focal: JsonRecord) {
-  if (!Array.isArray(payload.nodes) || !Array.isArray(payload.edges)) return [];
-  const speciesNames = new Map<number, string>();
-  for (const node of payload.nodes) {
-    if (isRecord(node) && node.node_type === 'taxon' && typeof node.id === 'number' &&
-        typeof node.label === 'string' && /^[A-Za-z×][A-Za-z× .-]{1,100}$/.test(node.label)) {
-      speciesNames.set(node.id, node.label);
-    }
+// Project public labels and identifiers only. Raw node payloads stay out of the view.
+function publicGenusLinks(payload: JsonRecord, focal: JsonRecord) {
+  if (!Number.isSafeInteger(focal.id) || !Array.isArray(payload.nodes) || !Array.isArray(payload.edges)) {
+    return { speciesLinks: [], pollinatorAssociations: [] };
   }
+  const speciesNames = new Map<number, string>();
+  const pollinatorNames = new Map<number, string>();
+  for (const node of payload.nodes) {
+    if (!isRecord(node) || !Number.isSafeInteger(node.id) || typeof node.id !== 'number' ||
+        typeof node.label !== 'string' || !/^[A-Za-z×][A-Za-z× .-]{1,100}$/.test(node.label)) continue;
+    if (node.node_type === 'taxon') speciesNames.set(node.id, node.label);
+    if (node.node_type === 'pollinator') pollinatorNames.set(node.id, node.label);
+  }
+  const focalSpecies = new Set<number>();
   const links: NonNullable<GenusGraphEvidence['speciesLinks']> = [];
   for (const edge of payload.edges) {
     if (!isRecord(edge) || edge.edge_type !== 'genus_contains_species' ||
@@ -109,11 +113,21 @@ function genusSpeciesLinks(payload: JsonRecord, focal: JsonRecord) {
     const species = speciesNames.get(edge.to);
     if (species && source_table === 'public.taxonomy_species' &&
         typeof source_pk === 'string' && /^\d{1,20}$/.test(source_pk)) {
-      links.push({ species, edgeId: edge.id, taxonomyId: source_pk });
+      focalSpecies.add(edge.to);
+      if (links.length < 12) links.push({ species, edgeId: edge.id, taxonomyId: source_pk });
     }
-    if (links.length === 12) break;
   }
-  return links;
+  const pairs = new Map<string, { species: string; partner: string }>();
+  for (const edge of payload.edges) {
+    if (!isRecord(edge) || edge.edge_type !== 'associated_with_pollinator' || edge.evidence_class !== 'normalized' ||
+        typeof edge.from !== 'number' || !focalSpecies.has(edge.from) || typeof edge.to !== 'number' ||
+        !isRecord(edge.provenance) || edge.provenance.source_table !== 'oc_interactions.orchid_interaction_edges' ||
+        typeof edge.provenance.source_pk !== 'string' || !/^\d{1,20}$/.test(edge.provenance.source_pk)) continue;
+    const species = speciesNames.get(edge.from);
+    const partner = pollinatorNames.get(edge.to);
+    if (species && partner) pairs.set(species + ':' + partner, { species, partner });
+  }
+  return { speciesLinks: links, pollinatorAssociations: Array.from(pairs.values()) };
 }
 
 export function normalizeGenusGraphEvidence(payload: unknown): GenusGraphEvidence | null {
@@ -139,7 +153,7 @@ export function normalizeGenusGraphEvidence(payload: unknown): GenusGraphEvidenc
 
   return {
     genus: genus.trim(),
-    speciesLinks: genusSpeciesLinks(payload, payload.focal_node),
+    ...publicGenusLinks(payload, payload.focal_node),
     domains,
     ecologicalDomains,
     nodeCount,
@@ -149,18 +163,22 @@ export function normalizeGenusGraphEvidence(payload: unknown): GenusGraphEvidenc
   };
 }
 
-export async function fetchGenusGraphEvidence(
-  genus: string,
-  signal?: AbortSignal,
-  timeoutMs = COLD_START_TIMEOUT_MS,
-): Promise<GenusGraphResult> {
+export function genusGraphSourceUrl(genus: string): URL {
   const url = new URL(
     `${CALYX_BACKEND_BASE_URL}/api/knowledge-graph/genus/${encodeURIComponent(genus)}`,
   );
   url.searchParams.set('depth', '2');
   url.searchParams.set('limit', '500');
   url.searchParams.set('offset', '0');
+  return url;
+}
 
+export async function fetchGenusGraphEvidence(
+  genus: string,
+  signal?: AbortSignal,
+  timeoutMs = COLD_START_TIMEOUT_MS,
+): Promise<GenusGraphResult> {
+  const url = genusGraphSourceUrl(genus);
   try {
     // One bounded retry: a backend waking from idle must not become a
     // permanent "did not respond" for the whole rotation (#231).

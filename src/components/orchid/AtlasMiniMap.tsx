@@ -31,7 +31,7 @@ export interface AtlasMiniMapProps {
   atlasHref?: string;
 }
 
-const isValidLatLng = (lat: unknown, lng: unknown): lat is number =>
+export const isValidLatLng = (lat: unknown, lng: unknown): lat is number =>
   typeof lat === 'number' &&
   typeof lng === 'number' &&
   Number.isFinite(lat) &&

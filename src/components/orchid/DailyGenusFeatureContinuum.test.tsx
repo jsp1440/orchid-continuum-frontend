@@ -184,7 +184,7 @@ describe('DailyGenusFeatureContinuum media integrity', () => {
     );
   });
 
-  it('falls back to the explicit no-photograph state when every approved image fails', () => {
+  it('omits the photograph when every approved image fails and preserves genus navigation', () => {
     mocks.useDailyGenus.mockReturnValue(
       state({
         continuum: continuumWithMedia([
@@ -201,50 +201,28 @@ describe('DailyGenusFeatureContinuum media integrity', () => {
     });
 
     expect(container.querySelectorAll('img')).toHaveLength(0);
-    expect(container.textContent).toContain('No approved Continuum photograph available');
-    expect(container.textContent).toContain('will not substitute an uncontrolled third-party image');
+    expect(container.querySelector('a[href="/genus/Cattleya"]')).not.toBeNull();
   });
 });
 
 describe('DailyGenusFeatureContinuum evidence states', () => {
-  it('does not claim a knowledge gap when the evidence service did not answer', () => {
-    mocks.useDailyGenus.mockReturnValue(
-      state({ continuum: null, continuumStatus: 'unavailable' }),
-    );
+  it('keeps unsupported ecology and empty graph coverage off the page on a failed read', () => {
+    mocks.useDailyGenus.mockReturnValue(state({ continuum: null, continuumStatus: 'unavailable' }));
     render();
-
-    expect(container.textContent).toContain('Evidence unavailable');
-    expect(container.textContent).toContain('The Continuum evidence service did not respond');
-    expect(container.textContent).not.toContain('knowledge gap');
+    expect(container.textContent).not.toMatch(/knowledge gap|published graph coverage|mycorrhizae/i);
+    expect(container.querySelector('a[href="/genus/Cattleya"]')).not.toBeNull();
   });
 
-  it('reports linked relationships as available evidence, scoped to the genus', () => {
-    mocks.useDailyGenus.mockReturnValue(
-      state({
-        continuum: {
-          ...continuumWithMedia([]),
-          relationships: {
-            genus: 'Cattleya',
-            speciesCount: null,
-            description: '',
-            isFallback: false,
-            fungi: { count: 3, summary: '3 partnerships', items: ['Tulasnella'], hasData: true },
-            pollinators: { count: null, summary: 'No data yet', items: [], hasData: false },
-            climate: { count: null, summary: 'No data yet', items: [], hasData: false },
-            geography: { count: null, summary: 'No data yet', items: [], hasData: false },
-            conservation: { count: null, summary: 'No data yet', items: [], hasData: false },
-            cultivation: { count: null, summary: 'No data yet', items: [], hasData: false },
-            knowledge: { count: null, summary: 'No data yet', items: [], hasData: false },
-          },
-        } as never,
-      }),
-    );
+  it('only shows domains with measured graph coverage for the current genus', () => {
+    mocks.useDailyGenus.mockReturnValue(state({ continuum: {
+      ...continuumWithMedia([]),
+      domains: [
+        { domain: 'taxonomy', state: 'known', nodes: 2, edges: 1 },
+        { domain: 'pollinators', state: 'unknown', nodes: 0, edges: 0 },
+      ],
+    } as never }));
     render();
-
-    expect(container.textContent).toContain('Evidence available');
-    expect(container.textContent).toContain('3 partnerships');
-    expect(container.textContent).toContain('It describes the genus, not every species within it.');
-    // An empty relationship stays an explicit gap, never a zero-valued claim.
-    expect(container.textContent).toContain('knowledge gap');
+    expect(container.textContent).toContain('2 nodes · 1 relationship');
+    expect(container.textContent).not.toMatch(/Pollinators|knowledge gap/i);
   });
 });

@@ -2,51 +2,9 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import discoveryPhotos from '@/lib/discoveryPhotos.json';
 
-/**
- * HomeContinuumIntro — the first-screen explanation of the Orchid Continuum:
- * what it is, why it matters, how it was made, and what a visitor can do.
- *
- * The copy is the owner's original homepage wording, restored after the
- * HOMEPAGE-SLICE-1 hero (813c702e) unmounted HomeHero and WhyContinuumExists:
- *   - heading and "What it is" — WhyContinuumExists (d7d80840)
- *   - "Why it matters" — HomeHero (93f2e30f) and WhyContinuumExists (d7d80840)
- *   - "How it was made" — TheKnowledgeGraph (48477814) and its data sources
- *   - "What you can do" — TheKnowledgeGraph (48477814)
- * Sentences are trimmed to fit the first screen; no counts are stated.
- */
-
-type IntroPart = {
-  label: string;
-  lead: string;
-  detail?: string;
-};
-
-const PARTS: IntroPart[] = [
-  {
-    label: 'What it is',
-    lead: 'An integrated platform for connecting taxonomy, images, maps, literature, ecology, cultivation, education, and conservation into one navigable experience.',
-  },
-  {
-    label: 'Why it matters',
-    lead: 'No orchid exists alone. Each one is bound to a pollinator, a fungus, a climate, and a place on Earth.',
-    detail: 'Discovery should lead to better decisions: habitat protection, propagation, education, research priorities, and community participation.',
-  },
-  {
-    label: 'How it was made',
-    lead: 'Orchid science is scattered across names, images, occurrence records, field notes, pollination studies, fungal associations, climate data, conservation records, and literature. A knowledge graph does not simply store those facts. It connects them.',
-  },
-  {
-    label: 'What you can do',
-    lead: 'Not just a collection of databases, but a way to ask better questions about orchid life on Earth.',
-  },
-];
-
-const SOURCES = ['GBIF', 'iNaturalist', 'EOL', 'World Plants', 'BHL'];
-
 const ACTIONS = [
   { label: 'Species', to: '/species' },
   { label: 'Atlas', to: '/atlas' },
-  { label: 'Calyx', to: '/calyx' },
   { label: 'Lexicon', to: '/lexicon' },
   { label: 'Identification', to: '/orchid-identification' },
 ];
@@ -104,39 +62,17 @@ const HomeContinuumIntro: React.FC = () => (
         </div>
       </div>
 
-      <div className="mt-5 grid gap-x-8 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">
-        {PARTS.map((part) => (
-          <div key={part.label} className="border-t border-[#d4b34a]/25 pt-3">
-            <h3 className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#d4b34a]">
-              {part.label}
-            </h3>
-            <p className="mt-2 text-[13px] leading-5 text-[#d8cfbd]/90 md:text-[14px] md:leading-6">
-              {part.lead}
-              {part.detail && <span className="hidden sm:inline"> {part.detail}</span>}
-            </p>
-
-            {part.label === 'How it was made' && (
-              <p className="mt-2 hidden font-mono text-[10px] uppercase tracking-[0.14em] text-[#d8cfbd]/60 sm:block">
-                Sources · {SOURCES.join(' · ')}
-              </p>
-            )}
-
-            {part.label === 'What you can do' && (
-              <nav aria-label="Explore the Orchid Continuum" className="mt-3 flex flex-wrap gap-2">
-                {ACTIONS.map((action) => (
-                  <Link
-                    key={action.to}
-                    to={action.to}
-                    className="inline-flex min-h-[32px] items-center rounded-full border border-[#d4b34a]/40 px-3 font-mono text-[10px] uppercase tracking-[0.16em] text-[#f5f0e8] transition-colors hover:border-[#d4b34a] hover:bg-[#d4b34a]/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d4b34a]"
-                  >
-                    {action.label}
-                  </Link>
-                ))}
-              </nav>
-            )}
-          </div>
+      <nav aria-label="Explore the Orchid Continuum" className="mt-3 flex flex-wrap gap-2">
+        {ACTIONS.map((action) => (
+          <Link
+            key={action.to}
+            to={action.to}
+            className="inline-flex min-h-[32px] items-center rounded-full border border-[#d4b34a]/40 px-3 font-mono text-[10px] uppercase tracking-[0.16em] text-[#f5f0e8] transition-colors hover:border-[#d4b34a] hover:bg-[#d4b34a]/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d4b34a]"
+          >
+            {action.label}
+          </Link>
         ))}
-      </div>
+      </nav>
     </div>
   </section>
 );
