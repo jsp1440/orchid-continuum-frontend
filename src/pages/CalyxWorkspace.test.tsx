@@ -60,6 +60,8 @@ vi.mock("@/lib/calyxWorkspace", async () => {
   };
 });
 
+import AtlasAwareCalyxRoute from "@/components/calyx/AtlasAwareCalyxRoute";
+import { atlasChecklistCalyxHref } from "@/features/atlas-next/calyxHandoff";
 import { STORAGE_KEY } from "@/lib/calyxConversation";
 import { CalyxApiError } from "@/lib/calyxWorkspace";
 import CalyxWorkspace from "./CalyxWorkspace";
@@ -228,6 +230,20 @@ describe("CalyxWorkspace conversation lifecycle", () => {
     );
     expect(degradedConnections?.querySelectorAll("li")).toHaveLength(1);
     expect(degradedConnections?.textContent).toContain("TypeError: Failed to fetch");
+  });
+
+  it("opens the checklist question in the editable composer and waits for Send", async () => {
+    const question = "Which checklist supports this name?";
+    const href = atlasChecklistCalyxHref(question)!;
+    await act(async () => {
+      root.render(<MemoryRouter initialEntries={[href]}><AtlasAwareCalyxRoute /></MemoryRouter>);
+    });
+    const composer = container.querySelector<HTMLTextAreaElement>("#calyx-message")!;
+    expect(composer.value).toBe(question);
+    expect(composer.readOnly).toBe(false);
+    expect(container.querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(false);
+    expect(mocks.createCalyxConversation).not.toHaveBeenCalled();
+    expect(mocks.sendCalyxTurn).not.toHaveBeenCalled();
   });
 
   it("keeps the reset UI clean when new conversation interrupts a pending create", async () => {
@@ -869,5 +885,50 @@ describe("CalyxWorkspace conversation lifecycle", () => {
     expect(getContextValue(container, "Conversation")).toBe("history-thread");
     expect(container.textContent).toContain("saved answer");
     expect(storedWorkspace().conversationId).toBe("history-thread");
+  });
+  it("renders repeated degraded connection errors without duplicate React keys", async () => {
+    mocks.loadCalyxWorkspace.mockResolvedValue({
+      capabilities: null,
+      homepage: null,
+      orchestrator: null,
+      orchestratorState: "unavailable",
+      errors: ["TypeError: Failed to fetch", "TypeError: Failed to fetch"],
+    });
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter>
+          <CalyxWorkspace />
+        </MemoryRouter>,
+      );
+    });
+    await flush(3);
+
+    const degradedSection = Array.from(container.querySelectorAll("section")).find(
+      (section) => section.textContent?.includes("Degraded connections"),
+    );
+    expect(degradedSection?.querySelectorAll("li")).toHaveLength(1);
+    expect(consoleError.mock.calls.flat().join(" ")).not.toContain("same key");
+    consoleError.mockRestore();
+  });
+
+  it("preserves distinct degraded failures in first-seen order without mutating the snapshot", async () => {
+    const errors = ["TypeError: Failed to fetch", "Homepage service unavailable", "TypeError: Failed to fetch"];
+    mocks.loadCalyxWorkspace.mockResolvedValueOnce({
+      capabilities: null, homepage: null, orchestrator: null,
+      orchestratorState: "unavailable", errors,
+    });
+    await act(async () => {
+      root.render(<MemoryRouter><CalyxWorkspace /></MemoryRouter>);
+    });
+    await flush(3);
+    const section = Array.from(container.querySelectorAll("section")).find(
+      (section) => section.querySelector("h2")?.textContent === "Degraded connections",
+    );
+    expect(Array.from(section?.querySelectorAll("li") ?? [], (item) => item.textContent)).toEqual([
+      "TypeError: Failed to fetch", "Homepage service unavailable",
+    ]);
+    expect(errors).toEqual(["TypeError: Failed to fetch", "Homepage service unavailable", "TypeError: Failed to fetch"]);
   });
 });
