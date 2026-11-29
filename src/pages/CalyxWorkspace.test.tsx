@@ -861,4 +861,25 @@ describe("CalyxWorkspace conversation lifecycle", () => {
     expect(container.textContent).toContain("saved answer");
     expect(storedWorkspace().conversationId).toBe("history-thread");
   });
+
+  it("mounts and resets a thread while browser storage access throws", async () => {
+    const descriptor = Object.getOwnPropertyDescriptor(window, "localStorage")!;
+    Object.defineProperty(window, "localStorage", {
+      configurable: true,
+      get: () => { throw new DOMException("Storage blocked", "SecurityError"); },
+    });
+    try {
+      await act(async () => {
+        root.render(<MemoryRouter><CalyxWorkspace /></MemoryRouter>);
+      });
+      await flush(3);
+      expect(mocks.loadCalyxWorkspace).toHaveBeenCalled();
+      expect(container.querySelector("textarea")).not.toBeNull();
+      await act(async () => { getButton(container, "New conversation").click(); });
+      expect(container.querySelector("textarea")).not.toBeNull();
+    } finally {
+      Object.defineProperty(window, "localStorage", descriptor);
+    }
+  });
+
 });
