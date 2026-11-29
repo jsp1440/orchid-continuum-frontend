@@ -41,12 +41,12 @@ describe('featured taxon source integrity', () => {
     expect(entry).not.toMatch(/DailyGenusFeatureV[1-5]/);
   });
 
-  it('keeps the public homepage on the concise evidence journey instead of the legacy card stack', () => {
+  it('keeps the evidence journey alongside the restored capability grid', () => {
     const layout = source('components/AppLayout.tsx');
-    for (const legacy of ['WhyContinuumExists','TheKnowledgeGraph','HabitatCards','CapabilityGrid','OrchidGallery','WhyOrchidsMatter','HumanStewardship','NewsFromContinuum','HomeAtlas from']) {
+    for (const legacy of ['WhyContinuumExists','TheKnowledgeGraph','HabitatCards','OrchidGallery','WhyOrchidsMatter','HumanStewardship','NewsFromContinuum','HomeAtlas from']) {
       expect(layout, `AppLayout must not remount legacy homepage surface ${legacy}`).not.toContain(legacy);
     }
-    for (const canonical of ['DailyGenusFeature','ContinuumWeb','HomeAtlasContinuum','PublicCalyxGuide','HomepageStewardshipClose']) {
+    for (const canonical of ['DailyGenusFeature','CapabilityGrid','HomeAtlasContinuum','PublicCalyxGuide','HomepageStewardshipClose']) {
       expect(layout, `AppLayout must keep canonical journey surface ${canonical}`).toContain(canonical);
     }
   });
@@ -74,13 +74,14 @@ describe('featured taxon source integrity', () => {
     expect(calyxRoute).toContain('routeContext.origin === ATLAS_WORKSPACE_ORIGIN');
   });
 
-  it('fails relationship-service outages closed instead of converting them into knowledge claims', () => {
+  it('keeps duplicate ecological claims and the direct fungal service read off the public homepage', () => {
+    const layout = source('components/AppLayout.tsx');
+    expect(layout).not.toContain('<FungalDependency');
+    expect(layout).not.toContain('<ContinuumWeb');
     const featured = source('components/orchid/DailyGenusFeatureContinuum.tsx');
-    expect(featured).toContain('deriveEcologicalEvidence');
-    expect(featured).toContain('serviceAnswered');
-    expect(featured).toContain("evidence.reason === 'service-unavailable'");
-    expect(featured).toContain('No fallback relationship claim is substituted while the evidence service is unreachable.');
-    expect(featured).toContain('This is a knowledge gap, not evidence that the relationship is biologically absent.');
+    expect(featured).not.toContain('deriveEcologicalEvidence');
+    expect(featured).not.toContain('RelationshipCard');
+    expect(featured).toContain('featuredTaxonGenusProfileHref(genus)');
   });
 
   it('preserves featured genus context when stewardship hands off to the live Research Station', () => {

@@ -34,6 +34,7 @@ describe('homepage species exhibit', () => {
   });
 
   it('surfaces unavailable evidence as unavailable', () => {
-    expect(exhibit).toContain('unavailable evidence stays unavailable');
+    expect(exhibit).toContain("result.status !== 'ok' || !selected");
+    expect(exhibit).toContain('if (compact && (loading ||');
   });
 });
