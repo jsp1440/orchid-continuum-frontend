@@ -11,9 +11,14 @@ export function readCalyxWorkspacePreferences(): CalyxWorkspacePreferences | nul
     const stored = window.localStorage.getItem(STORAGE_KEY);
     if (!stored) return {};
     const parsed: unknown = JSON.parse(stored);
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
-      ? parsed as CalyxWorkspacePreferences
-      : null;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+    const preferences = parsed as Record<string, unknown>;
+    if (
+      (preferences.projectId !== undefined && typeof preferences.projectId !== "string") ||
+      (preferences.conversationId !== undefined && typeof preferences.conversationId !== "string") ||
+      (preferences.speakReplies !== undefined && typeof preferences.speakReplies !== "boolean")
+    ) return null;
+    return preferences as CalyxWorkspacePreferences;
   } catch {
     return null;
   }

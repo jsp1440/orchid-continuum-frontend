@@ -55,4 +55,13 @@ describe("CALYX workspace preference storage", () => {
     expect(writeCalyxWorkspacePreferences({ projectId: "project-1" })).toBe(false);
     expect(clearCalyxWorkspacePreferences()).toBe(false);
   });
+
+  it.each([
+    { projectId: 42 }, { projectId: null }, { projectId: {} },
+    { conversationId: [] }, { conversationId: false }, { speakReplies: "yes" },
+  ])("rejects invalid preference field types: %j", (preferences) => {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(preferences));
+    expect(readCalyxWorkspacePreferences()).toBeNull();
+  });
+
 });

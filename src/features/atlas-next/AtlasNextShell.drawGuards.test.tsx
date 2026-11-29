@@ -9,6 +9,7 @@ import { AtlasFilterProvider } from '@/contexts/AtlasFilterContext';
 import type { AtlasOccurrencePoint } from '@/lib/orchidContinuum';
 import AtlasNextShell from './AtlasNextShell';
 import type { AtlasDataState } from './useAtlasData';
+import { QUESTIONS, QUESTION_ORDER } from './questions';
 
 /**
  * Atlas Next draw guards, exercised with the occurrence reader REPLACED by a
@@ -155,5 +156,54 @@ describe('Atlas Next says why a species view is empty', () => {
 
     expect(container.textContent).toContain(noCoordinates);
     expect(container.textContent).not.toContain(noSpeciesRecords);
+  });
+});
+
+describe('Atlas question menu', () => {
+  function questionDisclosure() {
+    const summary = Array.from(container.querySelectorAll('summary')).find(
+      (item) => item.textContent === 'Why are some questions unavailable?',
+    );
+    expect(summary).toBeDefined();
+    return { summary: summary!, details: summary!.parentElement as HTMLDetailsElement };
+  }
+
+  it('keeps the evidence views actionable and gives each other question a reason on demand', () => {
+    mountAt('/atlas-next', { kind: 'ready', points: SYNTHETIC_POINTS, complete: true });
+    const controls = Array.from(container.querySelectorAll<HTMLButtonElement>('[aria-label="Map questions"] button'));
+    expect(controls.map((button) => button.textContent)).toEqual([
+      QUESTIONS['where-it-lives'].question, QUESTIONS['what-is-not-known-here'].question,
+    ]);
+    const { summary, details } = questionDisclosure();
+    expect(details.open).toBe(false);
+    summary.focus();
+    expect(document.activeElement).toBe(summary);
+    act(() => summary.click());
+    expect(details.open).toBe(true);
+    for (const id of QUESTION_ORDER.filter((id) => !QUESTIONS[id].implemented)) {
+      const term = Array.from(details.querySelectorAll('dt')).find((dt) => dt.textContent === QUESTIONS[id].question);
+      expect(term?.parentElement?.querySelector('dd')?.textContent).toBe(QUESTIONS[id].blockedBy);
+    }
+    act(() => summary.click());
+    expect(details.open).toBe(false);
+    act(() => controls[1].click());
+    expect(controls[1].getAttribute('aria-pressed')).toBe('true');
+    expect(controls[0].getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it.each([
+    [{ kind: 'empty', matched: 0 }, 'No records are in view.'],
+    [{ kind: 'loading' }, 'The occurrence records are loading.'],
+    [{ kind: 'unavailable', detail: 'The occurrence store is unavailable.' }, 'The occurrence records could not be loaded.'],
+  ] as const)('groups the two occurrence questions under the current availability reason', (state, reason) => {
+    mountAt('/atlas-next', state);
+    expect(container.querySelector('[aria-label="Map questions"]')).toBeNull();
+    const { summary, details } = questionDisclosure();
+    act(() => summary.click());
+    const matching = Array.from(details.querySelectorAll('dd')).filter((dd) => dd.textContent === reason);
+    expect(matching).toHaveLength(1);
+    expect(Array.from(matching[0].parentElement!.querySelectorAll('dt'), (term) => term.textContent)).toEqual([
+      QUESTIONS['where-it-lives'].question, QUESTIONS['what-is-not-known-here'].question,
+    ]);
   });
 });
