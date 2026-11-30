@@ -13,7 +13,8 @@ describe('HeroOrchid canonical media contract', () => {
   });
 
   it('fails closed through the shared public media boundary when source or license provenance is missing', () => {
-    expect(source).toContain('publicGenusMediaItems(media?.items ?? [])');
+    expect(source).toContain('homepageHeroMedia(media?.items ?? [], genus)');
+    expect(mediaResolverSource).toContain('return publicGenusMediaItems(items)');
     expect(mediaResolverSource).toContain('Boolean(item.source_name?.trim())');
     expect(mediaResolverSource).toContain('Boolean(item.license?.trim())');
     expect(source).not.toContain("'unrecorded source'");
@@ -21,7 +22,7 @@ describe('HeroOrchid canonical media contract', () => {
   });
 
   it('does not advertise unsupported dependency claims in the hero promise', () => {
-    expect(source).toContain('followed through the evidence the Continuum actually holds');
+    expect(source).toContain('href="#species-in-focus"');
     expect(source).not.toContain('everything it depends on');
   });
 });

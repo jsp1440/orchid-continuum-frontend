@@ -13,11 +13,13 @@ import { RootErrorBoundary } from "@/components/RootErrorBoundary";
 import AtlasAwareCalyxRoute from "@/components/calyx/AtlasAwareCalyxRoute";
 import LexiconAppLayout from "@/features/lexicon/LexiconAppLayout";
 
+import PublicKnowledgeGraph from "./pages/PublicKnowledgeGraph";
 import Index from "./pages/Index";
 import NotFound from "./pages/NotFound";
 import SpeciesDossier from "./pages/SpeciesDossier";
 import About from "./pages/About";
 import Atlas from "./pages/Atlas";
+const HomepageRecoveryPreview = lazy(() => import("./pages/HomepageRecoveryPreview"));
 const AtlasNext = lazy(() => import("./pages/AtlasNext"));
 const AtlasChecklistPage = lazy(() => import("./features/atlas-checklist/AtlasChecklistPage"));
 import OrchidZoo from "./pages/OrchidZoo";
@@ -95,6 +97,7 @@ const App = () => (
               <AtlasFilterProvider>
                 <Routes>
                   <Route path="/" element={<Index />} />
+                  <Route path="/homepage-recovery-preview" element={<Suspense fallback={<p>Loading homepage preview…</p>}><HomepageRecoveryPreview /></Suspense>} />
                   <Route path="/lexicon/*" element={<LexiconAppLayout />} />
                   <Route path="/continuum-next" element={<ContinuumNext />} />
                   <Route path="/relationship-matrix" element={<RelationshipMatrixNext />} />
@@ -151,6 +154,7 @@ const App = () => (
                   <Route path="/mycorrhizae/:taxa" element={<MycorrhizaProfile />} />
                   <Route path="/gallery" element={<Gallery />} />
                   <Route path="/climate" element={<Climate />} />
+                  <Route path="/knowledge-graph" element={<PublicKnowledgeGraph />} />
                   <Route path="/intelligence-graph" element={<IntelligenceGraph />} />
                   <Route path="/knowledge" element={<IntelligenceGraph />} />
                   <Route path="/literature" element={<ProtectedRoute title="Literature corpus · signed-in access" description="Sign in first. The literature-extraction service currently answers only an owner session or API-key access, so a member sign-in alone does not open it yet — the page will say so rather than show an empty corpus."><Literature /></ProtectedRoute>} />

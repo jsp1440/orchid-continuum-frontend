@@ -99,8 +99,9 @@ describe("AppLayout renders the public homepage", () => {
     });
     const intro = container.querySelector("#what-is-the-continuum");
     expect(intro).not.toBeNull();
-    const headings = Array.from(intro!.querySelectorAll("h3")).map((h) => h.textContent);
-    expect(headings).toEqual(["What it is", "Why it matters", "How it was made", "What you can do"]);
+    expect(intro?.querySelector("h1")?.textContent).toContain("Connecting the world's orchid knowledge");
+    expect(intro?.querySelector('a[href="/knowledge-graph"]')?.textContent).toBe("Explore the Graph");
+    expect(intro?.querySelector('a[href="/calyx"]')?.textContent).toBe("Meet Calyx");
 
     // The explainer is the first section in <main>, ahead of the hero photograph.
     const firstSection = container.querySelector("main section");
