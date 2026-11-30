@@ -7,7 +7,8 @@ import { useDailyGenus } from '@/lib/dailyGenusContext';
 import { featuredTaxonCalyxHref, featuredTaxonGenusProfileHref, featuredTaxonMatrixHref } from '@/lib/featuredTaxonNavigation';
 import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion';
 import { speciesPageHrefForMedia } from '@/lib/speciesDossier';
-import JourneyState, { journeyStateForFailure } from '@/components/journey/JourneyState';
+import JourneyState from '@/components/journey/JourneyState';
+import { journeyStateForFailure } from '@/components/journey/journeyState';
 import '@/components/journey/journey-state.css';
 import { featuredRotation, FEATURED_WINDOW_SIZE } from './featuredPhotoPages';
 import { useRotationSchedule } from './useRotationSchedule';
@@ -75,7 +76,7 @@ function GenusGallery({ genus, continuum, continuumStatus }: ReturnType<typeof u
     if (index + 1 < items.length) selectIndex(index + 1);
     else if (canWrap) selectIndex(0);
     else setPendingNext(true);
-  });
+  }, index);
   // Warm the photograph that enters the window on the next advance. One that
   // cannot be loaded is dropped before it is ever shown with a credit.
   const upcomingUrl = pages.upcoming?.image_url ?? null;

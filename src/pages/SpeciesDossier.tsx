@@ -86,6 +86,20 @@ function formatConfidence(confidence: number | null): string {
   return confidence.toFixed(2);
 }
 
+type SpeciesPublicRecordResult = SpeciesDossierData | null;
+
+/** Why the evidence dossier is not shown; each maps to its own journey state. */
+type DossierFailure = 'unavailable' | 'permission_required' | 'unconfirmed';
+
+function dossierFailureFor(
+  resolution: Exclude<DossierSubjectResolution, { state: 'resolved' }>,
+): DossierFailure {
+  if (resolution.state === 'permission_required') return 'permission_required';
+  // An ambiguity renders its own withheld state and candidate list first.
+  if (resolution.state === 'unconfirmed' || resolution.state === 'ambiguous') return 'unconfirmed';
+  return 'unavailable';
+}
+
 /**
  * SpeciesDossier — detail page for a single orchid species.
  *
@@ -115,7 +129,10 @@ const SpeciesDossier: React.FC = () => {
   const [mycoLoading, setMycoLoading] = useState(true);
   const [dossier, setDossier] = useState<SpeciesDossierEnvelope | null>(null);
   const [dossierLoading, setDossierLoading] = useState(true);
-  const [dossierError, setDossierError] = useState(false);
+  // Why no dossier is shown, kept distinct: a failed read, a permission
+  // boundary and "no dossier is this subject" are different states.
+  const [dossierFailure, setDossierFailure] = useState<DossierFailure | null>(null);
+  const dossierError = dossierFailure !== null;
   const [subjectConflict, setSubjectConflict] = useState<
     Extract<PageSubject, { state: 'conflict' }> | null
   >(null);
@@ -129,7 +146,10 @@ const SpeciesDossier: React.FC = () => {
   // A chosen Calyx canonical taxon can differ from the public route's taxon ID.
   // Keep its dossier separate from route-keyed public fields until a verified
   // crosswalk exists. The key also stops a prior route's selection carrying over.
-  const [reloadCount, setReloadCount] = useState(0);
+  // The public record request for the current route, kept so "Try again" on the
+  // dossier re-runs only the dossier resolution and reuses this answer.
+  const speciesRequestRef = useRef<Promise<SpeciesPublicRecordResult> | null>(null);
+  const dossierRetry = useRef<AbortController | null>(null);
   const routeKey = JSON.stringify([taxonomyId, linkedName, dossierCandidate]);
   const currentRouteKey = useRef(routeKey);
   currentRouteKey.current = routeKey;
@@ -154,7 +174,7 @@ const SpeciesDossier: React.FC = () => {
       candidateRequestVersion.current === requestVersion;
 
     setCandidateBusyId(candidateTaxonId);
-    setDossierError(false);
+    setDossierFailure(null);
     try {
       const resolution = await resolveDossierForSubject(
         candidateTaxonId,
@@ -184,17 +204,82 @@ const SpeciesDossier: React.FC = () => {
           .finally(() => {
             if (stillCurrent()) setFederationLoading(false);
           });
-      } else if (resolution.state === 'ambiguous') {
-        setDossierAmbiguity(resolution);
-        setDossierError(true);
       } else {
-        setDossierError(true);
+        if (resolution.state === 'ambiguous') setDossierAmbiguity(resolution);
+        setDossierFailure(dossierFailureFor(resolution));
       }
     } catch {
-      if (stillCurrent()) setDossierError(true);
+      if (stillCurrent()) setDossierFailure('unavailable');
     } finally {
       if (stillCurrent()) setCandidateBusyId(null);
     }
+  };
+
+  const runDossierResolution = (
+    speciesRequest: Promise<SpeciesPublicRecordResult>,
+    signal: AbortSignal,
+  ) => {
+    // The dossier is shown only when its identity is this page's subject; the
+    // route id alone may belong to another id space (see resolveDossierForSubject).
+    setDossierLoading(true);
+    setDossierFailure(null);
+    setDossierAmbiguity(null);
+    setSubjectConflict(null);
+    setDossier(null);
+    setFederationLoading(true);
+    setFederationError(false);
+    setFederation(null);
+    speciesRequest
+      .then((d) => {
+        if (signal.aborted) return { state: 'unavailable', status: null } as DossierSubjectResolution;
+        const publicName =
+          (dossierCandidate && sameScientificName(linkedName, d?.scientific_name) ? d?.scientific_name : null) ||
+          d?.canonical_name ||
+          d?.scientific_name ||
+          [d?.genus, d?.species ?? d?.specific_epithet].filter(Boolean).join(' ') ||
+          null;
+        // See pageSubject: the link's name outranks the id-keyed public detail,
+        // and a disagreement between them fails closed.
+        const subject = pageSubject({ linkedName, publicName, slug: taxonomyId });
+        if (subject.state === 'conflict') {
+          if (!signal.aborted) setSubjectConflict(subject);
+          return { state: 'unavailable', status: null } as DossierSubjectResolution;
+        }
+        return resolveDossierForSubject(
+          dossierCandidate ?? taxonomyId,
+          subject.name,
+          { fetchDossier: fetchSpeciesDossier, resolveSpecies: resolveFederatedSpecies },
+          signal,
+        );
+      })
+      .then((resolution) => {
+        if (signal.aborted) return undefined;
+        if (resolution.state !== 'resolved') {
+          if (resolution.state === 'ambiguous') setDossierAmbiguity(resolution);
+          setDossierFailure(dossierFailureFor(resolution));
+          return undefined;
+        }
+        setDossier(resolution.dossier);
+        return resolveFederatedSpecies(
+          { taxonId: resolution.dossier.identity?.taxon_id || taxonomyId },
+          signal,
+        )
+          .then((result) => {
+            if (!signal.aborted) setFederation(result);
+          })
+          .catch(() => {
+            if (!signal.aborted) setFederationError(true);
+          });
+      })
+      .catch(() => {
+        if (!signal.aborted) setDossierFailure('unavailable');
+      })
+      .finally(() => {
+        if (!signal.aborted) {
+          setDossierLoading(false);
+          setFederationLoading(false);
+        }
+      });
   };
 
   useEffect(() => {
@@ -238,73 +323,35 @@ const SpeciesDossier: React.FC = () => {
         if (!ctrl.signal.aborted) setMycoLoading(false);
       });
 
-    // The dossier is shown only when its identity is this page's subject; the
-    // route id alone may belong to another id space (see resolveDossierForSubject).
-    setDossierLoading(true);
-    setDossierError(false);
-    setDossierAmbiguity(null);
-    setSubjectConflict(null);
-    setDossier(null);
-    setFederationLoading(true);
-    setFederationError(false);
-    setFederation(null);
-    speciesRequest
-      .then((d) => {
-        if (ctrl.signal.aborted) return { state: 'unavailable' } as DossierSubjectResolution;
-        const publicName =
-          (dossierCandidate && sameScientificName(linkedName, d?.scientific_name) ? d?.scientific_name : null) ||
-          d?.canonical_name ||
-          d?.scientific_name ||
-          [d?.genus, d?.species ?? d?.specific_epithet].filter(Boolean).join(' ') ||
-          null;
-        // See pageSubject: the link's name outranks the id-keyed public detail,
-        // and a disagreement between them fails closed.
-        const subject = pageSubject({ linkedName, publicName, slug: taxonomyId });
-        if (subject.state === 'conflict') {
-          if (!ctrl.signal.aborted) setSubjectConflict(subject);
-          return { state: 'unavailable' } as DossierSubjectResolution;
-        }
-        return resolveDossierForSubject(
-          dossierCandidate ?? taxonomyId,
-          subject.name,
-          { fetchDossier: fetchSpeciesDossier, resolveSpecies: resolveFederatedSpecies },
-          ctrl.signal,
-        );
-      })
-      .then((resolution) => {
-        if (ctrl.signal.aborted) return undefined;
-        if (resolution.state !== 'resolved') {
-          setDossierError(true);
-          if (resolution.state === 'ambiguous') setDossierAmbiguity(resolution);
-          return undefined;
-        }
-        setDossier(resolution.dossier);
-        return resolveFederatedSpecies(
-          { taxonId: resolution.dossier.identity?.taxon_id || taxonomyId },
-          ctrl.signal,
-        )
-          .then((result) => {
-            if (!ctrl.signal.aborted) setFederation(result);
-          })
-          .catch(() => {
-            if (!ctrl.signal.aborted) setFederationError(true);
-          });
-      })
-      .catch(() => {
-        if (!ctrl.signal.aborted) setDossierError(true);
-      })
-      .finally(() => {
-        if (!ctrl.signal.aborted) {
-          setDossierLoading(false);
-          setFederationLoading(false);
-        }
-      });
+    speciesRequestRef.current = speciesRequest;
+    dossierRetry.current?.abort();
+    dossierRetry.current = null;
+    runDossierResolution(speciesRequest, ctrl.signal);
 
     return () => {
       ctrl.abort();
+      dossierRetry.current?.abort();
       candidateRequestVersion.current += 1;
     };
-  }, [taxonomyId, linkedName, dossierCandidate, reloadCount]);
+    // runDossierResolution reads only the route values listed here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [taxonomyId, linkedName, dossierCandidate]);
+
+  // "Try again" on the dossier: re-run only the dossier resolution for this
+  // route, reusing the public record already read. The public record, the
+  // fungal partners and the photographs are not read again.
+  const retryDossier = () => {
+    const speciesRequest = speciesRequestRef.current;
+    if (!speciesRequest) return;
+    dossierRetry.current?.abort();
+    const ctrl = new AbortController();
+    dossierRetry.current = ctrl;
+    // A retry starts from the route's own dossier, not a previously chosen candidate.
+    candidateRequestVersion.current += 1;
+    setSelectedCandidate(null);
+    setCandidateBusyId(null);
+    runDossierResolution(speciesRequest, ctrl.signal);
+  };
 
   // On a subject conflict the id-keyed public record may be another species,
   // so neither its name nor its fields stand for this page's subject.
@@ -331,7 +378,7 @@ const SpeciesDossier: React.FC = () => {
       : ({ kind: 'unconfirmed' } as const);
   const headingName = nameStanding.kind === 'synonym' ? nameStanding.acceptedName : name;
   const dossierNextSteps = [
-    { label: 'Try again', onClick: () => setReloadCount((count) => count + 1) },
+    { label: 'Try again', onClick: retryDossier },
     { label: 'Search species', to: '/species' },
   ] as [{ label: string; onClick: () => void }, { label: string; to: string }];
 
@@ -710,11 +757,25 @@ const SpeciesDossier: React.FC = () => {
                         </ul>
                       )}
                     </div>
+                  ) : dossierFailure === 'permission_required' ? (
+                    <JourneyState
+                      kind="permission_required"
+                      testId="dossier-permission-required"
+                      detail="The evidence dossier service refused this request for lack of sign-in or permission. Nothing is implied about this species' evidence."
+                      actions={dossierNextSteps}
+                    />
+                  ) : dossierFailure === 'unconfirmed' ? (
+                    <JourneyState
+                      kind="absent"
+                      testId="dossier-identity-unconfirmed"
+                      detail="No evidence dossier is recorded under this exact name. A dossier for a related or similarly named taxon is not shown in its place."
+                      actions={dossierNextSteps}
+                    />
                   ) : dossierError || !dossier ? (
                     <JourneyState
                       kind="unavailable"
                       testId="dossier-unavailable"
-                      detail="Evidence dossier is not currently available. No dossier could be confirmed for this species, so none is shown."
+                      detail="Evidence dossier is not currently available. The dossier service could not be read, so no dossier is shown."
                       actions={dossierNextSteps}
                     />
                   ) : (

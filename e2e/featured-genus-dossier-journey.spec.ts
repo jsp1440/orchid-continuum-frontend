@@ -194,9 +194,10 @@ for (const size of SIZES) {
       await page.goBack();
       await expect(hero).toHaveAttribute('alt', `${genus} alba`);
       await exhibit.getByRole('link', { name: `Open dossier for ${genus} incerta` }).click();
-      const refused = page.getByTestId('dossier-unavailable');
-      await expect(refused).toHaveAttribute('data-journey-state', 'unavailable');
-      await expect(refused).toContainText('No dossier could be confirmed for this species, so none is shown.');
+      const refused = page.getByTestId('dossier-identity-unconfirmed');
+      await expect(refused).toHaveAttribute('data-journey-state', 'absent');
+      await expect(refused).toContainText('No evidence dossier is recorded under this exact name.');
+      await expect(page.getByTestId('dossier-unavailable')).toHaveCount(0);
       await expect(refused.getByRole('button', { name: 'Try again' })).toBeVisible();
       await expect(refused.getByRole('link', { name: 'Search species' })).toHaveAttribute('href', '/species');
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(`${genus} incerta`);

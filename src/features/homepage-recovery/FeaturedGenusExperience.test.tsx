@@ -325,3 +325,22 @@ it('does not state absence before any photograph page has been read', async () =
   expect(host.querySelector('[data-journey-state]')?.getAttribute('data-journey-state')).toBe('loading');
   expect(host.textContent).not.toContain('No displayable photographs');
 });
+it('gives the photograph a visitor stepped to a full dwell, also without focus (iOS Safari tap)', () => {
+  render();
+  act(() => vi.advanceTimersByTime(40_000));
+  // A tap does not focus the button on iOS Safari, so the click alone must stop the old dwell.
+  act(() => host.querySelector<HTMLButtonElement>('[aria-label="Next species"]')!.click());
+  (document.activeElement as HTMLElement | null)?.blur();
+  expect(host.querySelector('figure img')?.getAttribute('src')).toContain('/bella.jpg');
+  act(() => vi.advanceTimersByTime(90_000));
+  expect(host.querySelector('figure img')?.getAttribute('src')).toContain('/bella.jpg');
+  act(() => host.querySelector<HTMLButtonElement>('[aria-label="Previous species"]')!.click());
+  expect(host.querySelector('figure img')?.getAttribute('src')).toContain('/alba.jpg');
+  const resume = Array.from(host.querySelectorAll<HTMLButtonElement>('.recovery-controls button')).find(b => b.textContent === 'Study mode')!;
+  act(() => resume.click());
+  (document.activeElement as HTMLElement | null)?.blur();
+  act(() => vi.advanceTimersByTime(44_999));
+  expect(host.querySelector('figure img')?.getAttribute('src')).toContain('/alba.jpg');
+  act(() => vi.advanceTimersByTime(1));
+  expect(host.querySelector('figure img')?.getAttribute('src')).toContain('/bella.jpg');
+});

@@ -5,8 +5,18 @@ import { useEffect, useRef } from 'react';
  * visible. A hidden tab stops the timer outright instead of skipping ticks, so
  * a visitor who returns gets a full dwell on the photograph they left rather
  * than an advance that was already queued while they were away.
+ *
+ * A change of `restartKey` (the photograph on show) starts a fresh dwell, so a
+ * visitor who steps with Next/Previous gets a full dwell on the photograph they
+ * chose. This must not rely on focus pausing the rotation: iOS Safari does not
+ * focus a button on tap.
  */
-export function useRotationSchedule(active: boolean, intervalMs: number, onAdvance: () => void) {
+export function useRotationSchedule(
+  active: boolean,
+  intervalMs: number,
+  onAdvance: () => void,
+  restartKey?: unknown,
+) {
   const advance = useRef(onAdvance);
   advance.current = onAdvance;
   useEffect(() => {
@@ -22,5 +32,5 @@ export function useRotationSchedule(active: boolean, intervalMs: number, onAdvan
     document.addEventListener('visibilitychange', onVisibility);
     start();
     return () => { document.removeEventListener('visibilitychange', onVisibility); stop(); };
-  }, [active, intervalMs]);
+  }, [active, intervalMs, restartKey]);
 }

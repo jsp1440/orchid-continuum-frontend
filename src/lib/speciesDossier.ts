@@ -179,10 +179,28 @@ export type FederationResolveResult = {
   explanation: string;
 };
 
+/**
+ * A dossier or resolver read the server answered with a non-success status.
+ * The status is kept so a caller can tell a permission boundary (401/403) from
+ * an outage; it is never read as "nothing recorded".
+ */
+export class SpeciesDossierReadError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+    this.name = 'SpeciesDossierReadError';
+  }
+}
+
 async function readJson<T>(response: Response): Promise<T> {
   if (!response.ok) {
     const body = await response.text();
-    throw new Error(body || `Calyx request failed with ${response.status}`);
+    throw new SpeciesDossierReadError(
+      body || `Calyx request failed with ${response.status}`,
+      response.status,
+    );
   }
   return (await response.json()) as T;
 }
@@ -300,7 +318,33 @@ export type DossierSubjectResolution =
       subjectName: string;
       candidates: FederationResolveResult['candidates'];
     }
-  | { state: 'unavailable' };
+  /**
+   * The reads that were needed answered, and none of them names this subject:
+   * the route dossier is another taxon, the resolver found no match, or every
+   * candidate it offered is another name. Nothing is inferred to fill the gap.
+   */
+  | { state: 'unconfirmed' }
+  /** A read that was needed was refused for lack of sign-in or permission. */
+  | { state: 'permission_required'; status: 401 | 403 }
+  /**
+   * A read that was needed failed (network error, server error, a malformed
+   * answer, or a 404 on a read the identity depended on). `status` is the HTTP
+   * status when the server answered, otherwise null. A failed read is never
+   * reported as `unconfirmed`.
+   */
+  | { state: 'unavailable'; status: number | null };
+
+/** The HTTP status a failed read carried, or null for a network/parse failure. */
+export function dossierReadFailureStatus(error: unknown): number | null {
+  const status = (error as { status?: unknown } | null)?.status;
+  return typeof status === 'number' && Number.isInteger(status) && status > 0 ? status : null;
+}
+
+function failedRead(status: number | null): DossierSubjectResolution {
+  return status === 401 || status === 403
+    ? { state: 'permission_required', status }
+    : { state: 'unavailable', status };
+}
 
 export type DossierSubjectDeps = {
   fetchDossier: (taxonId: string, signal?: AbortSignal) => Promise<SpeciesDossierEnvelope>;
@@ -363,25 +407,39 @@ export async function resolveDossierForSubject(
   signal?: AbortSignal,
 ): Promise<DossierSubjectResolution> {
   let byRoute: SpeciesDossierEnvelope | null = null;
+  // `undefined`: the route read answered. A number or null: it failed, with that status.
+  let routeFailure: number | null | undefined;
   try {
     byRoute = await deps.fetchDossier(routeId, signal);
   } catch (error) {
     if (signal?.aborted) throw error;
     byRoute = null;
+    routeFailure = dossierReadFailureStatus(error);
   }
 
   const subject = subjectName && subjectName.trim() ? subjectName.trim() : null;
   if (byRoute && (!subject || isSubject(byRoute, subject))) {
     return { state: 'resolved', dossier: byRoute, via: 'route_id' };
   }
-  if (!subject) return { state: 'unavailable' };
+  // With no subject name the route dossier is the only way to identify the
+  // page, so its failure (a 404 included) is the outcome.
+  if (!subject) return failedRead(routeFailure ?? null);
+
+  // "No match" is only an answer when the route read did not fail for a reason
+  // other than "no dossier under this id": a route dossier that could not be
+  // read might have been this subject. The route id may belong to another id
+  // space, so its 404 alone is expected and the name resolver is the authority.
+  const noMatch = (): DossierSubjectResolution =>
+    routeFailure !== undefined && routeFailure !== 404
+      ? failedRead(routeFailure)
+      : { state: 'unconfirmed' };
 
   let resolution: FederationResolveResult;
   try {
     resolution = await deps.resolveSpecies({ name: subject }, signal);
   } catch (error) {
     if (signal?.aborted) throw error;
-    return { state: 'unavailable' };
+    return failedRead(dossierReadFailureStatus(error));
   }
 
   // The resolver normalises names before matching (it drops forma, subspecies
@@ -395,10 +453,12 @@ export async function resolveDossierForSubject(
     );
     return candidates.length > 0
       ? { state: 'ambiguous', subjectName: subject, candidates }
-      : { state: 'unavailable' };
+      : noMatch();
   }
+  if (resolution.status === 'unresolved' || resolution.status === 'invalid') return noMatch();
   if (resolution.status !== 'resolved' || !resolution.taxon_id) {
-    return { state: 'unavailable' };
+    // A "resolved" answer without a taxon, or a status outside the contract.
+    return { state: 'unavailable', status: null };
   }
   let dossier: SpeciesDossierEnvelope | null =
     byRoute && byRoute.identity?.taxon_id === resolution.taxon_id ? byRoute : null;
@@ -407,12 +467,14 @@ export async function resolveDossierForSubject(
       dossier = await deps.fetchDossier(resolution.taxon_id, signal);
     } catch (error) {
       if (signal?.aborted) throw error;
-      return { state: 'unavailable' };
+      // The resolver named this taxon, so its dossier read failing is a failure,
+      // whatever the status, not an answer about the subject.
+      return failedRead(dossierReadFailureStatus(error));
     }
   }
   return isSubject(dossier, subject)
     ? { state: 'resolved', dossier, via: 'subject_name' }
-    : { state: 'unavailable' };
+    : noMatch();
 }
 
 export type PageSubject =

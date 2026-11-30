@@ -2,7 +2,8 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import JourneyState, { JOURNEY_STATE_HEADING, journeyStateForFailure } from './JourneyState';
+import JourneyState from './JourneyState';
+import { JOURNEY_STATE_HEADING, journeyStateForFailure } from './journeyState';
 
 afterEach(cleanup);
 

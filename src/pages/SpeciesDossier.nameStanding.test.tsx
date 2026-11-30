@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { SpeciesDossierEnvelope } from '@/lib/speciesDossier';
+import { SpeciesDossierReadError, type SpeciesDossierEnvelope } from '@/lib/speciesDossier';
 
 /**
  * Arriving from a Featured Genus tile: the dossier renders the accepted name the server gave, shows a
@@ -141,9 +141,10 @@ describe('species dossier name standing on arrival from a Featured Genus tile', 
   it('does not guess when the referenced dossier is another taxon: explicit state, next steps, retry', async () => {
     mocks.fetchSpeciesDossier.mockResolvedValue(dossier([]));
     renderPage(tileHref('Cattleya incerta'));
-    const state = await screen.findByTestId('dossier-unavailable');
-    expect(state.getAttribute('data-journey-state')).toBe('unavailable');
-    expect(state.textContent).toContain('Evidence dossier is not currently available.');
+    const state = await screen.findByTestId('dossier-identity-unconfirmed');
+    expect(state.getAttribute('data-journey-state')).toBe('absent');
+    expect(state.textContent).toContain('No evidence dossier is recorded under this exact name.');
+    expect(screen.queryByTestId('dossier-unavailable')).toBeNull();
     expect(screen.queryByTestId('dossier-name-standing')).toBeNull();
     expect(screen.queryByTestId('dossier-section')).toBeNull();
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Cattleya incerta');
@@ -187,5 +188,54 @@ describe('species dossier name standing without a linked name', () => {
     expect(standing.getAttribute('data-name-standing')).toBe('synonym');
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Cattleya labiata');
     expect(document.body.textContent).not.toContain('Fixture auth.');
+  });
+});
+
+describe('species dossier failure states are not collapsed', () => {
+  it('names a 401/403 from the dossier service as a permission boundary, not an outage or absence', async () => {
+    for (const status of [401, 403]) {
+      mocks.fetchSpeciesDossier.mockReset().mockRejectedValue(new SpeciesDossierReadError('refused', 404));
+      mocks.resolveFederatedSpecies.mockReset().mockRejectedValue(new SpeciesDossierReadError('refused', status));
+      renderPage(tileHref('Cattleya labiata'));
+      const state = await screen.findByTestId('dossier-permission-required');
+      expect(state.getAttribute('data-journey-state')).toBe('permission_required');
+      expect(state.textContent).toContain('Permission required');
+      expect(screen.queryByTestId('dossier-unavailable')).toBeNull();
+      expect(screen.queryByTestId('dossier-identity-unconfirmed')).toBeNull();
+      expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+      cleanup();
+    }
+  });
+
+  it('names a network or server failure as unavailable, never as "not recorded"', async () => {
+    mocks.fetchSpeciesDossier.mockRejectedValue(new TypeError('Failed to fetch'));
+    mocks.resolveFederatedSpecies.mockRejectedValue(new SpeciesDossierReadError('down', 503));
+    renderPage(tileHref('Cattleya labiata'));
+    const state = await screen.findByTestId('dossier-unavailable');
+    expect(state.getAttribute('data-journey-state')).toBe('unavailable');
+    expect(state.textContent).toContain('Evidence dossier is not currently available.');
+    expect(document.body.textContent).not.toContain('Not recorded');
+  });
+
+  it('"Try again" re-runs only the dossier resolution, not the public record or fungal reads', async () => {
+    mocks.fetchSpeciesDossier.mockRejectedValue(new SpeciesDossierReadError('down', 503));
+    mocks.resolveFederatedSpecies.mockRejectedValue(new SpeciesDossierReadError('down', 503));
+    renderPage(tileHref('Cattleya labiata'));
+    await screen.findByTestId('dossier-unavailable');
+    const publicReads = mocks.fetchSpeciesById.mock.calls.length;
+    const fungalReads = mocks.fetchMycorrhizal.mock.calls.length;
+    const dossierReads = mocks.fetchSpeciesDossier.mock.calls.length;
+    expect(publicReads).toBeGreaterThan(0);
+    mocks.fetchSpeciesDossier.mockReset().mockResolvedValue(dossier([]));
+    mocks.resolveFederatedSpecies.mockReset().mockResolvedValue({
+      status: 'resolved', incoming_name: null, matched_name: null, match_state: 'taxon_id', taxon_id: '18346',
+      canonical_dossier_url: null, candidates: [], partner_slug: null, reciprocal_source_url: null, explanation: '',
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect((await screen.findByTestId('dossier-name-standing')).textContent).toContain('Accepted name: Cattleya labiata.');
+    expect(mocks.fetchSpeciesDossier.mock.calls.length).toBeGreaterThan(0);
+    expect(dossierReads).toBeGreaterThan(0);
+    expect(mocks.fetchSpeciesById).toHaveBeenCalledTimes(publicReads);
+    expect(mocks.fetchMycorrhizal).toHaveBeenCalledTimes(fungalReads);
   });
 });
