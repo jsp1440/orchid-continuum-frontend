@@ -603,7 +603,7 @@ describe('Species Dossier → Atlas mounted continuity', () => {
       { name: 'Cattleya percivaliana' },
       expect.anything(),
     );
-    expect(container.textContent).toContain('Evidence dossier is not currently available.');
+    expect(container.textContent).toContain('No evidence dossier is recorded under this exact name.');
     expect(atlasLink()?.getAttribute('href')).toBe('/atlas?species=Cattleya+percivaliana');
   });
   it('fails closed: hides the Atlas action when only an opaque route id is available', async () => {
@@ -1087,7 +1087,7 @@ describe('dossier subject identity across id spaces', () => {
     await flush();
     await flush();
 
-    expect(container.textContent).toContain('Evidence dossier is not currently available.');
+    expect(container.textContent).toContain('No evidence dossier is recorded under this exact name.');
     expect(container.textContent).not.toContain('Labiata relations.');
     expect(container.textContent).not.toContain('Caladenia');
     expect(container.querySelectorAll('[data-testid="dossier-section"]')).toHaveLength(0);
