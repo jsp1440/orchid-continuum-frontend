@@ -1,0 +1,186 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://orchidcontinuum.org/contracts/species-dossier-evidence-manifest.v1.json",
+  "title": "oc.species-dossier.evidence-manifest.v1: per dossier section of one accepted taxon, present with sources, absent, or withheld",
+  "description": "Produced by app/featured_genus/dossier_manifest.py::build_manifest from evidence records a reader supplies. The manifest holds no scientific text of its own and never fills a gap (Brain #275: missing data is not license to invent associations). It is not a scientific review and not the dossier: it says what evidence a dossier section could stand on and where that evidence came from. Not mounted on a route in this change.",
+  "x-oc-contract": {
+    "schema": "oc.species-dossier.evidence-manifest.v1",
+    "version": "1.0.0",
+    "status": "draft: one-genus vertical slice under Brain #275; not integrated, not deployed",
+    "producer": "app/featured_genus/dossier_manifest.py::build_manifest",
+    "sections": [
+      "description_morphology",
+      "matrix_traits",
+      "mycorrhizal_relationships",
+      "pollinator_relationships",
+      "ecology",
+      "distribution",
+      "cultivation",
+      "conservation",
+      "literature",
+      "glossary_terms",
+      "illustrations"
+    ],
+    "states": {
+      "present": "At least one record is served. Every served record names its source (kind, origin, record_id). sources lists them grouped, with review_state as the record states it; unreviewed evidence stays labelled unreviewed.",
+      "withheld": "Records exist and none is served. withheld gives each reason and count; withheld_sources says where they are.",
+      "absent": "No record for the section was in sources_read. This is a statement about retrieval, never about the plant: is_evidence_of_absence is always false."
+    },
+    "rules": [
+      "A section is never filled from another section, from the genus, or from a default.",
+      "A served record without a named source is refused by the producer; the manifest is not built.",
+      "A present section can also carry withheld records; both are listed.",
+      "contradictions lists disagreements between sources as stored. The manifest does not resolve them.",
+      "records_outside_dossier_sections counts what the reader held that belongs to no section (names, ranks, groups), so nothing is dropped without a trace.",
+      "distribution carries record counts and sources only. It carries no coordinate and no locality text; what may be shown of a place is the location rule's decision (location_rule.contract names that contract once it is published).",
+      "illustrations reports reviewed illustration records only. The illustration and reconstruction engine is review-gated; this producer generates no image."
+    ],
+    "reader_for_graph_slices": "app/featured_genus/kg_slice.py::evidence_records maps oc_graph edge types to sections (EDGE_SECTION). An inactive edge is a withheld record with the reason its row gives."
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "contract_version",
+    "taxon",
+    "sources_read",
+    "sections",
+    "summary",
+    "contradictions",
+    "records_outside_dossier_sections",
+    "fills_gaps",
+    "is_scientific_review"
+  ],
+  "properties": {
+    "schema": {"const": "oc.species-dossier.evidence-manifest.v1"},
+    "contract_version": {"const": "1.0.0"},
+    "taxon": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["accepted_taxon_ref", "scientific_name", "dossier_ref"],
+      "properties": {
+        "accepted_taxon_ref": {"type": "string", "pattern": "^taxon:[1-9][0-9]{0,18}$"},
+        "scientific_name": {"type": ["string", "null"]},
+        "dossier_ref": {"type": ["string", "null"]}
+      }
+    },
+    "sources_read": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+    "sections": {
+      "type": "array",
+      "minItems": 11,
+      "maxItems": 11,
+      "items": {"$ref": "#/$defs/section"}
+    },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["present", "absent", "withheld"],
+      "properties": {
+        "present": {"type": "integer", "minimum": 0},
+        "absent": {"type": "integer", "minimum": 0},
+        "withheld": {"type": "integer", "minimum": 0}
+      }
+    },
+    "contradictions": {"type": "array", "items": {"type": "object", "required": ["section", "kind"]}},
+    "records_outside_dossier_sections": {"type": "object"},
+    "fills_gaps": {"const": false},
+    "is_scientific_review": {"const": false}
+  },
+  "$defs": {
+    "section_name": {
+      "enum": [
+        "description_morphology",
+        "matrix_traits",
+        "mycorrhizal_relationships",
+        "pollinator_relationships",
+        "ecology",
+        "distribution",
+        "cultivation",
+        "conservation",
+        "literature",
+        "glossary_terms",
+        "illustrations"
+      ]
+    },
+    "source_group": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "origin",
+        "relation",
+        "dataset",
+        "review_state",
+        "claim_kind",
+        "record_count",
+        "record_ids",
+        "record_ids_truncated",
+        "citations"
+      ],
+      "properties": {
+        "kind": {"type": "string"},
+        "origin": {"type": "string"},
+        "relation": {"type": ["string", "null"]},
+        "dataset": {"type": ["string", "null"]},
+        "review_state": {"type": ["string", "null"]},
+        "claim_kind": {"type": ["string", "null"]},
+        "record_count": {"type": "integer", "minimum": 1},
+        "record_ids": {"type": "array", "minItems": 1, "maxItems": 50, "items": {"type": "string"}},
+        "record_ids_truncated": {"type": "boolean"},
+        "citations": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "section": {
+      "type": "object",
+      "required": [
+        "section",
+        "state",
+        "sources",
+        "served_record_count",
+        "withheld",
+        "withheld_sources",
+        "is_evidence_of_absence",
+        "absent_meaning"
+      ],
+      "properties": {
+        "section": {"$ref": "#/$defs/section_name"},
+        "state": {"enum": ["present", "absent", "withheld"]},
+        "sources": {"type": "array", "items": {"$ref": "#/$defs/source_group"}},
+        "served_record_count": {"type": "integer", "minimum": 0},
+        "withheld": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["reason", "record_count"],
+            "properties": {
+              "reason": {"type": "string"},
+              "record_count": {"type": "integer", "minimum": 1}
+            }
+          }
+        },
+        "withheld_sources": {"type": "array", "items": {"$ref": "#/$defs/source_group"}},
+        "is_evidence_of_absence": {"const": false},
+        "absent_meaning": {"enum": [null, "no_record_for_this_section_in_the_sources_read"]},
+        "hook": {
+          "type": "object",
+          "required": ["accepts", "generation_performed_here", "requires"],
+          "properties": {
+            "accepts": {"type": "string"},
+            "generation_performed_here": {"const": false},
+            "requires": {"type": "string"}
+          }
+        },
+        "location_rule": {
+          "type": "object",
+          "required": ["owner", "contract", "carried_here"],
+          "properties": {
+            "owner": {"type": "string"},
+            "contract": {"type": ["string", "null"]},
+            "carried_here": {"type": "string"}
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,472 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://orchidcontinuum.org/contracts/featured-genus-selection.v1.json",
+  "title": "oc.featured-genus.selection.v1: the Featured Genus of a 12-hour window, the hero and nine tiles of a 45-second slot, the validated next genus, and the tile-to-dossier link",
+  "description": "Server-authoritative. Produced by app/featured_genus/selection.py::featured_genus_state, a pure function of (now_seconds, catalogs, policy, override). It converges featured-genus-selection/v1 of backend pull request #1803: same candidate list, same floor(epoch / window_seconds) % len(candidates) rule, same editorial-override fields. The payload is a navigational and editorial identity, never scientific evidence. Not mounted on a route in this change.",
+  "x-oc-contract": {
+    "schema": "oc.featured-genus.selection.v1",
+    "version": "1.0.0",
+    "status": "draft: one-genus vertical slice under Brain #275; not integrated, not deployed",
+    "converges": "featured-genus-selection/v1 (backend pull request #1803)",
+    "producer": "app/featured_genus/selection.py::featured_genus_state",
+    "inputs": {
+      "now_seconds": "Integer epoch seconds, supplied by the caller. No function of the producer reads a clock.",
+      "catalogs": "genus -> oc.featured-genus.catalog.v1 ($defs/catalog), built by catalog_from_photo_pages from oc.featured-genus.species-photo-page.v1 pages (app/featured_genus_photo_page.py). A genus with no catalog cannot be selected.",
+      "policy": "runtime/requirements/featured_genus_selection_policy.json, rotation block.",
+      "override": "The policy file's override block: genus, reason, reviewer, expires_at, and evidence_reviewed for a genus outside the candidates. Judged at the start of the window, so a genus never changes inside its window. An override does not bypass validation."
+    },
+    "timing": {
+      "window_seconds": 43200,
+      "slot_seconds": 45,
+      "slots_per_window": 960,
+      "positions": 10,
+      "prefetch_lead_seconds": 900,
+      "window_index": "floor(now_seconds / window_seconds), UTC",
+      "slot_index": "floor((now_seconds - window.started_epoch_seconds) / slot_seconds)"
+    },
+    "genus_selection": {
+      "rule": "The first genus of a fixed order whose catalog validates.",
+      "order": [
+        "editorial_override: the override genus, when the override is active at the start of the window",
+        "scheduled: candidates[window_index % len(candidates)]",
+        "fallback_hold_previous: candidates[(window_index - 1) % len(candidates)]",
+        "fallback_next_in_rotation: candidates[(window_index + 1) % len(candidates)], then + 2, and so on"
+      ],
+      "validation": "A catalog validates when it is of that genus, complete (every photograph page read), carries its snapshot, and holds at least policy.min_eligible_species eligible species.",
+      "none": "When no genus validates, genus.name is null, rotation is null and display_state is unavailable. A consumer keeps its last valid frame; it never renders a broken record."
+    },
+    "eligibility": {
+      "rule": "A species is eligible with exactly one accepted-taxon reference in the form taxon:<id>, one dossier record calyx:<id> that no other species of the catalog shares, a name no other taxon of the catalog carries, and at least one rights-cleared photograph that no other species carries.",
+      "exclusion_reasons": [
+        "name_missing_or_of_another_genus",
+        "identity_not_resolved",
+        "accepted_taxon_listed_twice",
+        "name_has_two_candidate_taxa",
+        "no_unambiguous_dossier_record",
+        "dossier_record_shared_by_two_taxa",
+        "no_rights_cleared_photograph"
+      ],
+      "rights": "A photograph is one the photograph reader served: licence gate passed, identification by source name or by the grower, no occurrence locality linked. The tile carries its licence, credit and identification status and must show them."
+    },
+    "rotation": {
+      "order": "The window walks the eligible species in ascending order of sha256(\"oc.featured-genus.selection.v1\" + U+001F + genus + U+001F + decimal window index + U+001F + accepted_taxon_ref) as lowercase hex, ties by accepted_taxon_ref. UTF-8 input.",
+      "walk": "With n eligible species and k = min(10, n): slot s shows walk positions s*k .. s*k+k-1, position p showing order[p mod n]. Every eligible species is shown once before any is shown twice; no species appears twice in one slot.",
+      "hero": "The hero is the slot's member at offset floor(s / (n / gcd(n, k))) mod k; the other members fill tiles 1..9 in walk order. Every species is the hero equally often.",
+      "photograph": "A species with several photographs shows photograph (floor(p / n) mod count) of its photographs sorted by media_id, so each new pass shows the next view.",
+      "fewer_than_ten": "With fewer than ten eligible species the remaining tile positions are null and unfilled_positions says how many. No species is repeated to fill them.",
+      "limit": "A window has 9,600 positions. A genus with more eligible species than that is not shown completely within one window."
+    },
+    "next_window": {
+      "rule": "next is the selection for window_index + 1 computed from the same catalogs. next.prefetch.due turns true prefetch_lead_seconds before the boundary; next.prefetch.ready is true only when a genus validated for the next window. A scheduled genus that does not validate is not selected: the fallback order applies."
+    },
+    "identity": {
+      "accepted_taxon_ref": "taxon:<public.taxonomy_species id>, the Knowledge Graph's key. Never a bare integer.",
+      "dossier_ref": "calyx:<public.orchid_taxonomy id>, the dossier route's id space named explicitly (docs/contracts/CALYX_SPECIES_DOSSIER_API_V1.md).",
+      "path": "GET /api/platform/species/calyx:<id>/dossier?name=<scientific name>. The route refuses a name that is not the record's taxon (409 identity_mismatch).",
+      "link_decisions": "app/featured_genus/identity.py::decide_link returns $defs/dossier_link: resolved by accepted name; resolved by synonym with synonym_notice; or refused with reason identity_unresolved, identity_ambiguous, identity_source_unavailable, name_missing or no_unambiguous_dossier_record. Reference parsing refuses bare_integer_reference, foreign_id_space and malformed_reference."
+    },
+    "consumer_rules": [
+      "Render what the server returns for the slot; do not compute, reorder or randomise species or genus on the client.",
+      "Refetch at rotation.slot_ends_epoch_seconds. With a reduced-motion preference or a pause, hold the current frame; do not skip ahead.",
+      "Show licence, credit and identification status with every photograph.",
+      "Follow dossier.path as given. Do not rebuild it from a number.",
+      "A null tile is an empty position, not an error. display_state unavailable means keep the last valid frame."
+    ]
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "contract_version",
+    "generated_for_epoch_seconds",
+    "display_state",
+    "policy",
+    "window",
+    "genus",
+    "rotation",
+    "next",
+    "is_scientific_evidence"
+  ],
+  "properties": {
+    "schema": {"const": "oc.featured-genus.selection.v1"},
+    "contract_version": {"const": "1.0.0"},
+    "generated_for_epoch_seconds": {"type": "integer", "minimum": 0},
+    "display_state": {"enum": ["ready", "unavailable"]},
+    "policy": {"$ref": "#/$defs/policy"},
+    "window": {"$ref": "#/$defs/window"},
+    "genus": {"$ref": "#/$defs/genus"},
+    "rotation": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/rotation"}]},
+    "next": {"$ref": "#/$defs/next"},
+    "is_scientific_evidence": {"const": false}
+  },
+  "$defs": {
+    "genus_name": {"type": "string", "pattern": "^[A-Z][A-Za-z-]+$"},
+    "accepted_taxon_ref": {"type": "string", "pattern": "^taxon:[1-9][0-9]{0,18}$"},
+    "dossier_ref": {"type": "string", "pattern": "^calyx:[1-9][0-9]{0,18}$"},
+    "nullable_string": {"type": ["string", "null"]},
+    "source": {
+      "enum": ["editorial_override", "scheduled", "fallback_hold_previous", "fallback_next_in_rotation", "none"]
+    },
+    "policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "candidates",
+        "window_seconds",
+        "slot_seconds",
+        "slots_per_window",
+        "positions",
+        "prefetch_lead_seconds",
+        "min_eligible_species"
+      ],
+      "properties": {
+        "candidates": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/genus_name"}},
+        "window_seconds": {"type": "integer", "minimum": 1},
+        "slot_seconds": {"type": "integer", "minimum": 1},
+        "slots_per_window": {"type": "integer", "minimum": 1},
+        "positions": {"const": 10},
+        "prefetch_lead_seconds": {"type": "integer", "minimum": 1},
+        "min_eligible_species": {"type": "integer", "minimum": 1}
+      }
+    },
+    "window": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "index",
+        "started_at",
+        "ends_at",
+        "started_epoch_seconds",
+        "ends_epoch_seconds",
+        "seconds_remaining"
+      ],
+      "properties": {
+        "index": {"type": "integer", "minimum": 0},
+        "started_at": {"type": "string"},
+        "ends_at": {"type": "string"},
+        "started_epoch_seconds": {"type": "integer", "minimum": 0},
+        "ends_epoch_seconds": {"type": "integer", "minimum": 1},
+        "seconds_remaining": {"type": "integer", "minimum": 1}
+      }
+    },
+    "snapshot": {
+      "type": "object",
+      "required": ["image_link_run_id", "identity_run_id"],
+      "properties": {
+        "image_link_run_id": {"type": ["integer", "string"]},
+        "identity_run_id": {"type": ["integer", "string"]}
+      }
+    },
+    "validation": {
+      "type": "object",
+      "required": [
+        "genus",
+        "validated",
+        "reasons",
+        "eligible_species_count",
+        "excluded_species_count",
+        "catalog_snapshot"
+      ],
+      "properties": {
+        "genus": {"$ref": "#/$defs/genus_name"},
+        "validated": {"type": "boolean"},
+        "reasons": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "catalog_not_prefetched",
+              "catalog_schema_unknown",
+              "catalog_of_another_genus",
+              "catalog_incomplete",
+              "catalog_snapshot_missing",
+              "insufficient_eligible_species"
+            ]
+          }
+        },
+        "eligible_species_count": {"type": "integer", "minimum": 0},
+        "excluded_species_count": {"type": "integer", "minimum": 0},
+        "catalog_snapshot": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/snapshot"}]},
+        "considered_as": {"$ref": "#/$defs/source"}
+      }
+    },
+    "override": {
+      "type": "object",
+      "required": ["status"],
+      "properties": {
+        "status": {"enum": ["none", "active", "expired", "rejected"]},
+        "genus": {"$ref": "#/$defs/genus_name"},
+        "reason": {"type": "string"},
+        "reviewer": {"type": "string"},
+        "expires_at": {"type": "string"},
+        "evidence_reviewed": {"type": "boolean"},
+        "missing": {"type": "array", "items": {"type": "string"}}
+      }
+    },
+    "genus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "scheduled", "source", "validation", "considered", "override"],
+      "properties": {
+        "name": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/genus_name"}]},
+        "scheduled": {"$ref": "#/$defs/genus_name"},
+        "source": {"$ref": "#/$defs/source"},
+        "validation": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/validation"}]},
+        "considered": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/validation"}},
+        "override": {"$ref": "#/$defs/override"}
+      }
+    },
+    "photo": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "media_id",
+        "image_url",
+        "license",
+        "licence_name",
+        "licence_url",
+        "attribution",
+        "source_name",
+        "identification"
+      ],
+      "properties": {
+        "media_id": {"type": "string"},
+        "image_url": {"type": "string", "pattern": "^https?://"},
+        "license": {"type": "string"},
+        "licence_name": {"$ref": "#/$defs/nullable_string"},
+        "licence_url": {"$ref": "#/$defs/nullable_string"},
+        "attribution": {"$ref": "#/$defs/nullable_string"},
+        "source_name": {"$ref": "#/$defs/nullable_string"},
+        "identification": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["verification", "verification_label", "expert_verified"],
+          "properties": {
+            "verification": {"enum": ["source_name", "identified_by_grower"]},
+            "verification_label": {"$ref": "#/$defs/nullable_string"},
+            "expert_verified": {"type": "boolean"}
+          }
+        }
+      }
+    },
+    "dossier": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ref", "name", "path"],
+      "properties": {
+        "ref": {"$ref": "#/$defs/dossier_ref"},
+        "name": {"type": "string"},
+        "path": {"type": "string", "pattern": "^/api/platform/species/calyx:[1-9][0-9]{0,18}/dossier\\?name=.+$"}
+      }
+    },
+    "tile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "position",
+        "role",
+        "scientific_name",
+        "accepted_taxon_ref",
+        "dossier",
+        "photo",
+        "appearance_in_window"
+      ],
+      "properties": {
+        "position": {"type": "integer", "minimum": 0},
+        "role": {"enum": ["hero", "tile"]},
+        "scientific_name": {"type": "string"},
+        "accepted_taxon_ref": {"$ref": "#/$defs/accepted_taxon_ref"},
+        "dossier": {"$ref": "#/$defs/dossier"},
+        "photo": {"$ref": "#/$defs/photo"},
+        "appearance_in_window": {"type": "integer", "minimum": 1}
+      }
+    },
+    "excluded_species": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scientific_name", "accepted_taxon_ref", "reason"],
+      "properties": {
+        "scientific_name": {"$ref": "#/$defs/nullable_string"},
+        "accepted_taxon_ref": {"$ref": "#/$defs/nullable_string"},
+        "reason": {
+          "enum": [
+            "name_missing_or_of_another_genus",
+            "identity_not_resolved",
+            "accepted_taxon_listed_twice",
+            "name_has_two_candidate_taxa",
+            "no_unambiguous_dossier_record",
+            "dossier_record_shared_by_two_taxa",
+            "no_rights_cleared_photograph"
+          ]
+        }
+      }
+    },
+    "rotation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "slot_index",
+        "slot_started_at",
+        "slot_ends_at",
+        "slot_ends_epoch_seconds",
+        "eligible_species_count",
+        "catalog_snapshot",
+        "hero",
+        "tiles",
+        "species_per_slot",
+        "unfilled_positions",
+        "slots_until_every_species_shown",
+        "excluded_species_by_reason",
+        "excluded_species",
+        "excluded_species_truncated"
+      ],
+      "properties": {
+        "slot_index": {"type": "integer", "minimum": 0},
+        "slot_started_at": {"type": "string"},
+        "slot_ends_at": {"type": "string"},
+        "slot_ends_epoch_seconds": {"type": "integer", "minimum": 1},
+        "eligible_species_count": {"type": "integer", "minimum": 1},
+        "catalog_snapshot": {"$ref": "#/$defs/snapshot"},
+        "hero": {"$ref": "#/$defs/tile"},
+        "tiles": {
+          "type": "array",
+          "minItems": 9,
+          "maxItems": 9,
+          "items": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/tile"}]}
+        },
+        "species_per_slot": {"type": "integer", "minimum": 1},
+        "unfilled_positions": {"type": "integer", "minimum": 0},
+        "slots_until_every_species_shown": {"type": "integer", "minimum": 1},
+        "excluded_species_by_reason": {"type": "object"},
+        "excluded_species": {"type": "array", "maxItems": 50, "items": {"$ref": "#/$defs/excluded_species"}},
+        "excluded_species_truncated": {"type": "boolean"}
+      }
+    },
+    "next": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "window_index",
+        "starts_at",
+        "scheduled_genus",
+        "genus",
+        "source",
+        "validation",
+        "considered",
+        "override",
+        "prefetch"
+      ],
+      "properties": {
+        "window_index": {"type": "integer", "minimum": 1},
+        "starts_at": {"type": "string"},
+        "scheduled_genus": {"$ref": "#/$defs/genus_name"},
+        "genus": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/genus_name"}]},
+        "source": {"$ref": "#/$defs/source"},
+        "validation": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/validation"}]},
+        "considered": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/validation"}},
+        "override": {"$ref": "#/$defs/override"},
+        "prefetch": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["lead_seconds", "due", "ready"],
+          "properties": {
+            "lead_seconds": {"type": "integer", "minimum": 1},
+            "due": {"type": "boolean"},
+            "ready": {"type": "boolean"}
+          }
+        }
+      }
+    },
+    "catalog": {
+      "title": "oc.featured-genus.catalog.v1: the producer's input for one genus",
+      "type": "object",
+      "required": ["schema", "genus", "snapshot", "complete", "species"],
+      "properties": {
+        "schema": {"const": "oc.featured-genus.catalog.v1"},
+        "genus": {"$ref": "#/$defs/genus_name"},
+        "snapshot": {"$ref": "#/$defs/snapshot"},
+        "complete": {"type": "boolean"},
+        "species": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["scientific_name", "accepted_taxon_ref", "dossier_ref", "photos"],
+            "properties": {
+              "scientific_name": {"$ref": "#/$defs/nullable_string"},
+              "accepted_taxon_ref": {"$ref": "#/$defs/nullable_string"},
+              "dossier_ref": {"$ref": "#/$defs/nullable_string"},
+              "photos": {"type": "array", "items": {"type": "object"}}
+            }
+          }
+        }
+      }
+    },
+    "dossier_link": {
+      "title": "oc.featured-genus.dossier-link.v1: a name to exactly one dossier, or a refusal",
+      "type": "object",
+      "required": [
+        "schema",
+        "contract_version",
+        "status",
+        "reason",
+        "explanation",
+        "asked_name",
+        "accepted_taxon_ref",
+        "candidates",
+        "source_reasons",
+        "dossier"
+      ],
+      "properties": {
+        "schema": {"const": "oc.featured-genus.dossier-link.v1"},
+        "contract_version": {"const": "1.0.0"},
+        "status": {"enum": ["resolved", "refused"]},
+        "reason": {
+          "enum": [
+            null,
+            "identity_unresolved",
+            "identity_ambiguous",
+            "identity_source_unavailable",
+            "name_missing",
+            "no_unambiguous_dossier_record"
+          ]
+        },
+        "explanation": {"$ref": "#/$defs/nullable_string"},
+        "asked_name": {"$ref": "#/$defs/nullable_string"},
+        "accepted_taxon_ref": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/accepted_taxon_ref"}]},
+        "accepted_name": {"type": "string"},
+        "resolved_via": {"enum": ["accepted_name", "synonym"]},
+        "synonym_notice": {
+          "anyOf": [
+            {"type": "null"},
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["asked_name", "accepted_name", "basis", "statement"],
+              "properties": {
+                "asked_name": {"type": "string"},
+                "accepted_name": {"type": "string"},
+                "basis": {"type": "array", "items": {"type": "string"}},
+                "statement": {"const": "listed_as_synonym_by_the_source_not_a_ruling"}
+              }
+            }
+          ]
+        },
+        "also_listed_as_synonym_of": {"type": "array", "items": {"$ref": "#/$defs/accepted_taxon_ref"}},
+        "candidates": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["accepted_taxon_ref", "accepted_name", "match_kind"],
+            "properties": {
+              "accepted_taxon_ref": {"type": "string"},
+              "accepted_name": {"type": "string"},
+              "match_kind": {"type": "string"}
+            }
+          }
+        },
+        "source_reasons": {"type": "array", "items": {"type": "string"}},
+        "dossier": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/dossier"}]}
+      }
+    }
+  }
+}
