@@ -1,0 +1,26 @@
+import { useEffect, useRef } from 'react';
+
+/**
+ * Runs `onAdvance` once per dwell while `active` and while the document is
+ * visible. A hidden tab stops the timer outright instead of skipping ticks, so
+ * a visitor who returns gets a full dwell on the photograph they left rather
+ * than an advance that was already queued while they were away.
+ */
+export function useRotationSchedule(active: boolean, intervalMs: number, onAdvance: () => void) {
+  const advance = useRef(onAdvance);
+  advance.current = onAdvance;
+  useEffect(() => {
+    if (!active || !(intervalMs > 0)) return;
+    let timer: number | undefined;
+    const stop = () => { if (timer !== undefined) window.clearTimeout(timer); timer = undefined; };
+    const start = () => {
+      stop();
+      if (document.hidden) return;
+      timer = window.setTimeout(() => { advance.current(); start(); }, intervalMs);
+    };
+    const onVisibility = () => (document.hidden ? stop() : start());
+    document.addEventListener('visibilitychange', onVisibility);
+    start();
+    return () => { document.removeEventListener('visibilitychange', onVisibility); stop(); };
+  }, [active, intervalMs]);
+}

@@ -3,20 +3,41 @@ import { fetchWithColdStartRetry } from '@/lib/coldStartFetch';
 import type { GenusMediaItem } from '@/lib/genusMediaResolver';
 import { featuredSpecies } from './featuredSpecies';
 
+/**
+ * The one adapter between the Featured Genus exhibit and the server's species
+ * photograph contract. Everything the exhibit knows about that contract (the
+ * route, the schema name, the page size, the row checks and the rotation
+ * cadence) is read from this module, so a published selection-and-rotation
+ * contract can replace it here without touching the hook or the component.
+ *
+ * Rotation cadence: the `oc.featured-genus.species-photo-page.v1` page this
+ * client validates carries no cadence field, so the dwell below is a client
+ * default and is labelled as one. When the server contract names a cadence,
+ * read it in `fetchFeaturedPhotoPage` and return it from `featuredRotation`.
+ */
+export const FEATURED_PHOTO_PAGE_SCHEMA = 'oc.featured-genus.species-photo-page.v1';
+export const FEATURED_PHOTO_PAGE_SIZE = 10;
+/** A hero and nine tiles. */
+export const FEATURED_WINDOW_SIZE = 10;
+export type FeaturedRotation = { intervalMs: number; definedBy: 'client_default' | 'server_contract' };
+export function featuredRotation(): FeaturedRotation {
+  return { intervalMs: 45_000, definedBy: 'client_default' };
+}
+
 export class PhotoPageError extends Error {
   constructor(readonly status: number) { super('The featured photo page could not be read.'); }
 }
 
 export async function fetchFeaturedPhotoPage(genus: string, cursor: string | null, signal: AbortSignal) {
   const url = new URL(`${CALYX_BACKEND_BASE_URL}/api/media/genus/${encodeURIComponent(genus)}/species-page`);
-  url.searchParams.set('limit', '10');
+  url.searchParams.set('limit', String(FEATURED_PHOTO_PAGE_SIZE));
   if (cursor) url.searchParams.set('cursor', cursor);
   const response = await fetchWithColdStartRetry(url.toString(), {}, signal);
   if (!response?.ok) throw new PhotoPageError(response?.status ?? 0);
   const data = await response.json();
   const next: unknown = data?.page?.next_cursor;
-  if (data?.schema !== 'oc.featured-genus.species-photo-page.v1' || data.accepted_genus !== genus ||
-      !Array.isArray(data.items) || data.items.length > 10 ||
+  if (data?.schema !== FEATURED_PHOTO_PAGE_SCHEMA || data.accepted_genus !== genus ||
+      !Array.isArray(data.items) || data.items.length > FEATURED_PHOTO_PAGE_SIZE ||
       !(next === null || (typeof next === 'string' && next.length > 0 && next.length <= 1024 && next !== cursor))) {
     throw new PhotoPageError(502);
   }

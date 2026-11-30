@@ -7,6 +7,10 @@ import { useDailyGenus } from '@/lib/dailyGenusContext';
 import { featuredTaxonCalyxHref, featuredTaxonGenusProfileHref, featuredTaxonMatrixHref } from '@/lib/featuredTaxonNavigation';
 import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion';
 import { speciesPageHrefForMedia } from '@/lib/speciesDossier';
+import JourneyState, { journeyStateForFailure } from '@/components/journey/JourneyState';
+import '@/components/journey/journey-state.css';
+import { featuredRotation } from './featuredPhotoPages';
+import { useRotationSchedule } from './useRotationSchedule';
 
 function PhotoCredit({ item }: { item: GenusMediaItem }) {
   const label = item.licence_name || item.license;
@@ -63,18 +67,26 @@ function GenusGallery({ genus, continuum, continuumStatus }: ReturnType<typeof u
     if (section.current) observer.observe(section.current);
     return () => observer.disconnect();
   }, []);
+  const rotation = featuredRotation();
+  const rotating = !(paused || hovered || focused || reduced || !visible || (!items.length && !canSearch));
+  useRotationSchedule(rotating, rotation.intervalMs, () => {
+    extend();
+    if (!items.length) return;
+    if (index + 1 < items.length) selectIndex(index + 1);
+    else if (canWrap) selectIndex(0);
+    else setPendingNext(true);
+  });
+  // Warm the photograph that enters the window on the next advance. One that
+  // cannot be loaded is dropped before it is ever shown with a credit.
+  const upcomingUrl = pages.upcoming?.image_url ?? null;
   useEffect(() => {
-    if (paused || hovered || focused || reduced || !visible || (!items.length && !canSearch)) return;
-    const timer = window.setInterval(() => {
-      if (document.hidden) return;
-      extend();
-      if (!items.length) return;
-      if (index + 1 < items.length) selectIndex(index + 1);
-      else if (canWrap) selectIndex(0);
-      else setPendingNext(true);
-    }, 45_000);
-    return () => window.clearInterval(timer);
-  }, [paused, hovered, focused, reduced, visible, index, items.length, canWrap, canSearch, extend, selectIndex]);
+    if (!upcomingUrl || !visible || document.hidden) return;
+    const image = new Image();
+    image.onerror = () => setFailed(previous => previous.includes(upcomingUrl) ? previous : [...previous, upcomingUrl]);
+    image.src = upcomingUrl;
+    return () => { image.onerror = null; };
+  }, [upcomingUrl, visible]);
+  const genusRecord = { label: `Read the ${genus} record`, to: featuredTaxonGenusProfileHref(genus) };
   const tiles = items.slice(index + 1, index + 10);
   if (canWrap && tiles.length < 9) tiles.push(...items.slice(0, Math.min(index, 9 - tiles.length)));
   return <section ref={section} id="featured-genus" className="recovery-feature recovery-width" aria-labelledby="featured-heading"
@@ -113,13 +125,17 @@ function GenusGallery({ genus, continuum, continuumStatus }: ReturnType<typeof u
           <button disabled={items.length < 2 && !canSearch} onClick={() => setPaused(value => !value)}>{paused || reduced ? 'Study mode' : 'Pause rotation'}</button>
           <button disabled={!items.length || pendingNext || (items.length === 1 && canWrap)} onClick={() => choose(index + 1)} aria-label="Next species">→</button>
           <span>{index + 1} / {items.length} loaded</span></div>
-        <p className="recovery-note">{reduced ? 'Automatic rotation is off for reduced motion.' : paused ? 'Paused for study. Select Study mode to resume the 45-second rotation.' : 'Rotation pauses while you read, focus a control, or leave this section.'}</p>
+        <p className="recovery-note">{reduced ? 'Automatic rotation is off for reduced motion.' : paused ? `Paused for study. Select Study mode to resume the ${Math.round(rotation.intervalMs / 1000)}-second rotation.` : 'Rotation pauses while you read, focus a control, or leave this section.'}</p>
       </div>
     </div>}
-    {!active && !pages.unavailable && <p role="status">{pages.loading || continuumStatus === 'loading'
-      ? 'Finding source-licensed photographs…'
-      : canSearch ? 'More photo pages to search.' : `No displayable photographs returned for ${genus}.`}</p>}
-    {pages.unavailable && <p role="status">{active ? 'Additional species photographs are unavailable.' : 'The photo collection could not be loaded.'} <button onClick={pages.retry}>Retry photographs</button></p>}
+    {!active && !pages.unavailable && (pages.loading || continuumStatus === 'loading'
+      ? <JourneyState kind="loading" detail="Finding source-licensed photographs…" />
+      : canSearch ? <p role="status">More photo pages to search.</p>
+      : <JourneyState kind="absent" detail={`No displayable photographs returned for ${genus}.`}
+          actions={[genusRecord, { label: 'Check again', onClick: pages.retry }]} />)}
+    {pages.unavailable && <JourneyState kind={journeyStateForFailure(pages.errorStatus)}
+      detail={active ? 'Additional species photographs are unavailable.' : 'The photo collection could not be loaded.'}
+      actions={[{ label: 'Retry photographs', onClick: pages.retry }, genusRecord]} />}
     {canSearch && <button onClick={extend}>Continue searching for photographs</button>}
     <div className="recovery-connected"><Link to={featuredTaxonGenusProfileHref(genus)}>Read the {genus} record ↗</Link>
       <Link to={featuredTaxonMatrixHref(genus)}>Inspect the evidence relationships ↗</Link>

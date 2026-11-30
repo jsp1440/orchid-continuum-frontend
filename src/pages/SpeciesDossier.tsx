@@ -41,6 +41,9 @@ import {
 import { speciesDossierMatrixHref } from '@/lib/speciesDossierMatrixNavigation';
 import { speciesDossierContinuumActions } from '@/lib/speciesDossierContinuumNavigation';
 import SpeciesPhotoGallery from '@/features/species-gallery/SpeciesPhotoGallery';
+import JourneyState from '@/components/journey/JourneyState';
+import '@/components/journey/journey-state.css';
+import { dossierNameStanding } from '@/lib/dossierNameStanding';
 
 const EVIDENCE_STATE_LABEL: Record<EvidenceState, string> = {
   available: 'Available',
@@ -126,6 +129,7 @@ const SpeciesDossier: React.FC = () => {
   // A chosen Calyx canonical taxon can differ from the public route's taxon ID.
   // Keep its dossier separate from route-keyed public fields until a verified
   // crosswalk exists. The key also stops a prior route's selection carrying over.
+  const [reloadCount, setReloadCount] = useState(0);
   const routeKey = JSON.stringify([taxonomyId, linkedName, dossierCandidate]);
   const currentRouteKey = useRef(routeKey);
   currentRouteKey.current = routeKey;
@@ -300,7 +304,7 @@ const SpeciesDossier: React.FC = () => {
       ctrl.abort();
       candidateRequestVersion.current += 1;
     };
-  }, [taxonomyId, linkedName, dossierCandidate]);
+  }, [taxonomyId, linkedName, dossierCandidate, reloadCount]);
 
   // On a subject conflict the id-keyed public record may be another species,
   // so neither its name nor its fields stand for this page's subject.
@@ -318,6 +322,18 @@ const SpeciesDossier: React.FC = () => {
     dossier?.identity.display_name ||
     linkedName ||
     decodeURIComponent(taxonomyId);
+
+  // The accepted name and any synonym come from the dossier's own identity record. A name
+  // the visitor followed that the record lists as a synonym is shown as a synonym.
+  const nameStanding =
+    dossier && !dossierError && !subjectConflict
+      ? dossierNameStanding(dossier, linkedName)
+      : ({ kind: 'unconfirmed' } as const);
+  const headingName = nameStanding.kind === 'synonym' ? nameStanding.acceptedName : name;
+  const dossierNextSteps = [
+    { label: 'Try again', onClick: () => setReloadCount((count) => count + 1) },
+    { label: 'Search species', to: '/species' },
+  ] as [{ label: string; onClick: () => void }, { label: string; to: string }];
 
   const image = subjectData?.hero_image_url || subjectData?.representative_image_url || null;
   // Resolve one governed canonical species identity for every public
@@ -448,8 +464,32 @@ const SpeciesDossier: React.FC = () => {
               {/* Detail */}
               <div className="lg:col-span-2">
                 <h1 className="font-display italic text-3xl md:text-4xl text-[#faf7f2] leading-tight">
-                  {name}
+                  {headingName}
                 </h1>
+                {nameStanding.kind !== 'unconfirmed' && (
+                  <p
+                    data-testid="dossier-name-standing"
+                    data-name-standing={nameStanding.kind}
+                    className="mt-2 font-body text-[13px] text-[#cfc8b8]/80"
+                  >
+                    {nameStanding.kind === 'synonym' ? (
+                      <>
+                        Accepted name: <i>{nameStanding.acceptedName}</i>. The name you followed,{' '}
+                        <i>{nameStanding.followedName}</i>, is recorded as a synonym of it.
+                      </>
+                    ) : (
+                      <>
+                        Accepted name: <i>{nameStanding.acceptedName}</i>.
+                      </>
+                    )}
+                    {nameStanding.synonyms.length > 0 && (
+                      <span data-testid="dossier-synonyms">
+                        {' '}
+                        Synonyms recorded: {nameStanding.synonyms.join('; ')}.
+                      </span>
+                    )}
+                  </p>
+                )}
                 {subjectData?.authority && (
                   <div className="mt-1 font-body italic text-[13px] text-[#cfc8b8]/65">
                     {subjectData.authority}
@@ -626,6 +666,11 @@ const SpeciesDossier: React.FC = () => {
                         id is {subjectConflict.publicName}. The evidence dossier is withheld
                         because the page cannot tell which species it is about.
                       </Empty>
+                      <JourneyState
+                        kind="withheld"
+                        detail="No dossier is shown for a species this page cannot identify."
+                        actions={[{ label: 'Search species by name', to: '/species' }]}
+                      />
                     </div>
                   ) : dossierAmbiguity ? (
                     <div data-testid="dossier-ambiguous">
@@ -634,6 +679,13 @@ const SpeciesDossier: React.FC = () => {
                         evidence dossier is withheld until a person chooses which one this page
                         is about.
                       </Empty>
+                      <p className="mt-2 font-body text-[12px] text-[#cfc8b8]/80">
+                        What you can do next: choose the taxon you mean below, or{' '}
+                        <Link to="/species" className="underline underline-offset-4">
+                          search species
+                        </Link>
+                        .
+                      </p>
                       {dossierAmbiguity.candidates.length > 0 && (
                         <ul className="mt-2 space-y-1 font-mono text-[10px] tracking-[0.1em] text-[#cfc8b8]/70">
                           {dossierAmbiguity.candidates.map((candidate) => (
@@ -658,7 +710,12 @@ const SpeciesDossier: React.FC = () => {
                       )}
                     </div>
                   ) : dossierError || !dossier ? (
-                    <Empty>Evidence dossier is not currently available.</Empty>
+                    <JourneyState
+                      kind="unavailable"
+                      testId="dossier-unavailable"
+                      detail="Evidence dossier is not currently available. No dossier could be confirmed for this species, so none is shown."
+                      actions={dossierNextSteps}
+                    />
                   ) : (
                     <div className="space-y-4">
                       {DOSSIER_SECTIONS.map(({ key, label }) => (

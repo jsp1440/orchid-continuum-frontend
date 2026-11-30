@@ -1,0 +1,7 @@
+/* Colour is inherited so the same states read on the light homepage and the dark dossier. */
+.journey-state{border-left:3px solid currentColor;padding:8px 12px;margin:8px 0;font-size:14px;line-height:1.5;overflow-wrap:anywhere}
+.journey-state[data-journey-state=loading]{border-left-style:dotted}
+.journey-state-heading{font-weight:600}
+.journey-state-actions{margin-top:4px;font-size:13px}
+.journey-state-actions a,.journey-state-actions button{text-decoration:underline;text-underline-offset:3px;min-height:24px;padding:2px 0;font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+.journey-state-actions button:disabled{opacity:.5;cursor:default}

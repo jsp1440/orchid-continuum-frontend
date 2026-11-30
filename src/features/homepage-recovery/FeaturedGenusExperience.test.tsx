@@ -244,3 +244,73 @@ it('keeps the selected species and credit when a preceding thumbnail fails', asy
   clickNext();
   expect(host.querySelector('figure img')?.getAttribute('alt')).toBe('Masdevallia caudata');
 });
+
+it('stops rotating while the tab is hidden and gives a full dwell on return', () => {
+  let hidden = false;
+  const visibility = vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden);
+  const setHidden = (value: boolean) => act(() => { hidden = value; document.dispatchEvent(new Event('visibilitychange')); });
+  render(); act(() => vi.advanceTimersByTime(40_000));
+  setHidden(true); act(() => vi.advanceTimersByTime(600_000));
+  expect(host.querySelector('figure img')?.getAttribute('src')).toContain('/alba.jpg');
+  setHidden(false); act(() => vi.advanceTimersByTime(44_000));
+  expect(host.querySelector('figure img')?.getAttribute('src')).toContain('/alba.jpg');
+  act(() => vi.advanceTimersByTime(1_000));
+  expect(host.querySelector('figure img')?.getAttribute('src')).toContain('/bella.jpg');
+  visibility.mockRestore();
+});
+
+it('reads the next page before the visible window needs it and warms the photograph that enters next', async () => {
+  const epithets = ['alba', 'bella', 'caudata', 'densa', 'exigua', 'flava', 'gracilis', 'hirtzii', 'ignea', 'jucunda'];
+  daily.continuum!.media.items = [];
+  const cursors: (string | null)[] = [];
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    const cursor = new URL(url).searchParams.get('cursor');
+    cursors.push(cursor);
+    return cursor === null ? page(epithets.map((name, i) => returned(name, i + 1)), 'second')
+      : page(['kimballiana', 'lenta'].map((name, i) => returned(name, 11 + i)), null);
+  }));
+  const warmed: string[] = [];
+  vi.stubGlobal('Image', class { onerror: (() => void) | null = null; set src(value: string) { warmed.push(value); } });
+  render(); await settle();
+  // The first page already fills the hero and nine tiles; the second was read ahead of need.
+  expect(host.querySelectorAll('.recovery-species-grid button')).toHaveLength(9);
+  expect(cursors).toEqual([null, 'second']);
+  expect(host.textContent).not.toContain('Continue searching for photographs');
+  expect(warmed).toEqual(['https://example.org/kimballiana.jpg']);
+  await act(async () => { await vi.advanceTimersByTimeAsync(45_000); });
+  expect(host.querySelector('figure img')?.getAttribute('alt')).toBe('Masdevallia bella');
+  expect(host.querySelector('[aria-label="Open dossier for Masdevallia kimballiana"]')).not.toBeNull();
+  expect(warmed).toEqual(['https://example.org/kimballiana.jpg', 'https://example.org/lenta.jpg']);
+  expect(cursors).toEqual([null, 'second']);
+});
+
+it('never shows a photograph without its source and licence, and says so when the photographer is not supplied', async () => {
+  daily.continuum!.media.items = [photo('alba', { attribution: null }), photo('bella', { license: ' ' }), photo('caudata', { source_name: '' })];
+  vi.stubGlobal('fetch', vi.fn(async () => page([{ ...returned('densa', 4), license: '' }, returned('exigua', 5)], null)));
+  render(); await settle();
+  const shown = Array.from(host.querySelectorAll('img')).map(image => image.getAttribute('src'));
+  expect(shown).toEqual(['https://example.org/alba.jpg', 'https://example.org/exigua.jpg']);
+  expect(host.querySelector('figcaption')?.textContent).toContain('Photographer not supplied · Test source · CC BY 4.0');
+  expect(host.querySelector('.recovery-species-grid small')?.textContent).toBe('Photographer exigua · Test source · CC BY 4.0');
+});
+
+it('reports a permission boundary, an outage and an empty answer as different states, each with a next step', async () => {
+  daily.continuum!.media.items = [];
+  let answer: () => Response = () => new Response(null, { status: 403 });
+  vi.stubGlobal('fetch', vi.fn(async () => answer()));
+  const state = () => host.querySelector('[data-journey-state]');
+  render(); await settle();
+  expect(state()?.getAttribute('data-journey-state')).toBe('permission_required');
+  expect(state()?.textContent).toContain('Retry photographs');
+  expect(state()?.querySelector('a')?.getAttribute('href')).toBe('/genus/Masdevallia');
+  answer = () => new Response(null, { status: 503 });
+  act(() => state()!.querySelector('button')!.click()); await settle();
+  for (let i = 0; i < 4; i++) { await act(async () => { await vi.advanceTimersByTimeAsync(30_000); }); }
+  expect(state()?.getAttribute('data-journey-state')).toBe('unavailable');
+  answer = () => page([], null);
+  act(() => state()!.querySelector('button')!.click()); await settle();
+  expect(state()?.getAttribute('data-journey-state')).toBe('absent');
+  expect(state()?.textContent).toContain('No displayable photographs returned for Masdevallia.');
+  expect(state()?.querySelector('a')?.getAttribute('href')).toBe('/genus/Masdevallia');
+  expect(host.querySelectorAll('[role="status"]')).toHaveLength(1);
+});
