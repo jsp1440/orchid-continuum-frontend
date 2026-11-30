@@ -2,6 +2,7 @@ import { CALYX_BACKEND_BASE_URL } from '@/lib/backendConfig';
 import { fetchWithColdStartRetry } from '@/lib/coldStartFetch';
 import type { GenusMediaItem } from '@/lib/genusMediaResolver';
 import { featuredSpecies } from './featuredSpecies';
+import type { FeaturedSelectionFrame } from './featuredSelectionContract';
 
 /**
  * The one adapter between the Featured Genus exhibit and the server's species
@@ -10,19 +11,25 @@ import { featuredSpecies } from './featuredSpecies';
  * cadence) is read from this module, so a published selection-and-rotation
  * contract can replace it here without touching the hook or the component.
  *
- * Rotation cadence: the `oc.featured-genus.species-photo-page.v1` page this
- * client validates carries no cadence field, so the dwell below is a client
- * default and is labelled as one. When the server contract names a cadence,
- * read it in `fetchFeaturedPhotoPage` and return it from `featuredRotation`.
+ * Who decides today: the client. The genus comes from the client's 12-hour UTC
+ * rotation (`featuredGenus.ts`, with next-genus validation), the species order from
+ * the photograph pages as the client walks them, and the dwell from the client
+ * default below, because the page route this client reads carries no cadence.
+ * `oc.featured-genus.selection.v1` (read by `featuredSelectionContract.ts`) makes
+ * all three server decisions, but its producer is not mounted on a route. When it
+ * is, pass its frame to `featuredRotation` and the server's slot length applies.
  */
 export const FEATURED_PHOTO_PAGE_SCHEMA = 'oc.featured-genus.species-photo-page.v1';
 export const FEATURED_PHOTO_PAGE_SIZE = 10;
 /** A hero and nine tiles. */
 export const FEATURED_WINDOW_SIZE = 10;
 export type FeaturedRotation = { intervalMs: number; definedBy: 'client_default' | 'server_contract' };
-export function featuredRotation(): FeaturedRotation {
-  return { intervalMs: 45_000, definedBy: 'client_default' };
+export function featuredRotation(selection?: FeaturedSelectionFrame | null): FeaturedRotation {
+  return selection?.state === 'ready'
+    ? { intervalMs: selection.slotSeconds * 1000, definedBy: 'server_contract' }
+    : { intervalMs: 45_000, definedBy: 'client_default' };
 }
+export { readFeaturedSelection } from './featuredSelectionContract';
 
 export class PhotoPageError extends Error {
   constructor(readonly status: number) { super('The featured photo page could not be read.'); }

@@ -7,6 +7,7 @@ import type { SpeciesDossierEnvelope } from '@/lib/speciesDossier';
 /**
  * Arriving from a Featured Genus tile: the dossier renders the accepted name the server gave, shows a
  * followed synonym as a synonym, and an unconfirmed identity is an explicit state with a next step.
+ * The synonym, the unconfirmed name and the ids are invented fixtures; none is a taxonomic statement.
  */
 
 const mocks = vi.hoisted(() => ({
@@ -172,5 +173,19 @@ describe('species dossier name standing on arrival from a Featured Genus tile', 
     expect(ambiguous.textContent).toContain('What you can do next');
     expect(ambiguous.querySelector('a')?.getAttribute('href')).toBe('/species');
     expect(screen.queryByTestId('dossier-name-standing')).toBeNull();
+  });
+});
+
+describe('species dossier name standing without a linked name', () => {
+  it('shows a public-record synonym as a synonym and keeps its authority off the accepted name', async () => {
+    mocks.fetchSpeciesById.mockResolvedValue({
+      taxonomy_id: '18346', canonical_name: 'Cattleya vetus', genus: 'Cattleya', species: 'vetus', authority: 'Fixture auth.',
+    });
+    mocks.fetchSpeciesDossier.mockResolvedValue(dossier(['Cattleya vetus']));
+    renderPage('/species/18346');
+    const standing = await screen.findByTestId('dossier-name-standing');
+    expect(standing.getAttribute('data-name-standing')).toBe('synonym');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Cattleya labiata');
+    expect(document.body.textContent).not.toContain('Fixture auth.');
   });
 });

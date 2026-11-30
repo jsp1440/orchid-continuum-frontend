@@ -75,6 +75,8 @@ export function useFeaturedPhotoPages(genus: string, fallback: GenusMediaItem[],
   return {
     items, index, extend, retry,
     unavailable: isError || repeated, loading: isFetching,
+    /** True once at least one photograph page has been read for this genus. */
+    read: count > 0,
     /** HTTP status of the failed page read; null when the failure was not a response. */
     errorStatus: query.error instanceof PhotoPageError ? query.error.status : null,
     /** The photograph that enters the window on the next advance, if it is already known. */

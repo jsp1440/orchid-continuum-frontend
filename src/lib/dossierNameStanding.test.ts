@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { dossierNameStanding } from './dossierNameStanding';
 import type { SpeciesDossierEnvelope } from './speciesDossier';
 
+// Invented fixture names; none is a taxonomic statement.
 const dossier = (identity: Partial<SpeciesDossierEnvelope['identity']>) =>
   ({ identity: { accepted_name: 'Masdevallia alba', display_name: 'Masdevallia alba',
     full_scientific_name: 'Masdevallia alba Test', synonyms: ['Masdevallia vetus', ' ', 'Masdevallia alba'],

@@ -327,7 +327,7 @@ const SpeciesDossier: React.FC = () => {
   // the visitor followed that the record lists as a synonym is shown as a synonym.
   const nameStanding =
     dossier && !dossierError && !subjectConflict
-      ? dossierNameStanding(dossier, linkedName)
+      ? dossierNameStanding(dossier, linkedName || name)
       : ({ kind: 'unconfirmed' } as const);
   const headingName = nameStanding.kind === 'synonym' ? nameStanding.acceptedName : name;
   const dossierNextSteps = [
@@ -490,7 +490,8 @@ const SpeciesDossier: React.FC = () => {
                     )}
                   </p>
                 )}
-                {subjectData?.authority && (
+                {/* A followed synonym's authority is not shown under the accepted name. */}
+                {subjectData?.authority && nameStanding.kind !== 'synonym' && (
                   <div className="mt-1 font-body italic text-[13px] text-[#cfc8b8]/65">
                     {subjectData.authority}
                     {subjectData.common_name ? ` · ${subjectData.common_name}` : ''}

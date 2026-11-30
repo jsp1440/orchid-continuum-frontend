@@ -9,15 +9,15 @@ import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion';
 import { speciesPageHrefForMedia } from '@/lib/speciesDossier';
 import JourneyState, { journeyStateForFailure } from '@/components/journey/JourneyState';
 import '@/components/journey/journey-state.css';
-import { featuredRotation } from './featuredPhotoPages';
+import { featuredRotation, FEATURED_WINDOW_SIZE } from './featuredPhotoPages';
 import { useRotationSchedule } from './useRotationSchedule';
 
 function PhotoCredit({ item }: { item: GenusMediaItem }) {
-  const label = item.licence_name || item.license;
+  const label = item.licence_name?.trim() || item.license;
   const url = (item.licence_url || item.license)?.trim()
     .match(/^https?:\/\/creativecommons\.org\/(?:licenses|publicdomain)\/[a-z-]+\/\d+(?:\.\d+)*(?:\/[a-z-]+)?\/?$/i)?.[0]
     .replace(/^http:/i, 'https:');
-  return <>{item.attribution || 'Photographer not supplied'} · {item.source_name} · {url
+  return <>{item.attribution?.trim() || 'Photographer not supplied'} · {item.source_name} · {url
     ? <a href={url} target="_blank" rel="noopener noreferrer license">{label}</a> : label}</>;
 }
 
@@ -87,8 +87,9 @@ function GenusGallery({ genus, continuum, continuumStatus }: ReturnType<typeof u
     return () => { image.onerror = null; };
   }, [upcomingUrl, visible]);
   const genusRecord = { label: `Read the ${genus} record`, to: featuredTaxonGenusProfileHref(genus) };
-  const tiles = items.slice(index + 1, index + 10);
-  if (canWrap && tiles.length < 9) tiles.push(...items.slice(0, Math.min(index, 9 - tiles.length)));
+  const tileCount = FEATURED_WINDOW_SIZE - 1;
+  const tiles = items.slice(index + 1, index + FEATURED_WINDOW_SIZE);
+  if (canWrap && tiles.length < tileCount) tiles.push(...items.slice(0, Math.min(index, tileCount - tiles.length)));
   return <section ref={section} id="featured-genus" className="recovery-feature recovery-width" aria-labelledby="featured-heading"
     onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}
     onFocusCapture={() => setFocused(true)} onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setFocused(false); }}>
@@ -120,7 +121,7 @@ function GenusGallery({ genus, continuum, continuumStatus }: ReturnType<typeof u
             <small><PhotoCredit item={item} /></small>
           </div>)}
         </div>
-        {canWrap && items.length > 0 && items.length < 10 && <p className="recovery-note">{items.length} displayable photographs available in this selection.</p>}
+        {canWrap && items.length > 0 && items.length < FEATURED_WINDOW_SIZE && <p className="recovery-note">{items.length} displayable photographs available in this selection.</p>}
         <div className="recovery-controls"><button disabled={items.length < 2} onClick={() => choose(index - 1)} aria-label="Previous species">←</button>
           <button disabled={items.length < 2 && !canSearch} onClick={() => setPaused(value => !value)}>{paused || reduced ? 'Study mode' : 'Pause rotation'}</button>
           <button disabled={!items.length || pendingNext || (items.length === 1 && canWrap)} onClick={() => choose(index + 1)} aria-label="Next species">→</button>
@@ -128,7 +129,8 @@ function GenusGallery({ genus, continuum, continuumStatus }: ReturnType<typeof u
         <p className="recovery-note">{reduced ? 'Automatic rotation is off for reduced motion.' : paused ? `Paused for study. Select Study mode to resume the ${Math.round(rotation.intervalMs / 1000)}-second rotation.` : 'Rotation pauses while you read, focus a control, or leave this section.'}</p>
       </div>
     </div>}
-    {!active && !pages.unavailable && (pages.loading || continuumStatus === 'loading'
+    {/* Absence is only stated after a photograph page has actually been read. */}
+    {!active && !pages.unavailable && (pages.loading || continuumStatus === 'loading' || !pages.read
       ? <JourneyState kind="loading" detail="Finding source-licensed photographs…" />
       : canSearch ? <p role="status">More photo pages to search.</p>
       : <JourneyState kind="absent" detail={`No displayable photographs returned for ${genus}.`}

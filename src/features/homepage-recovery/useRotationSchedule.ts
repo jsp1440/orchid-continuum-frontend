@@ -16,7 +16,7 @@ export function useRotationSchedule(active: boolean, intervalMs: number, onAdvan
     const start = () => {
       stop();
       if (document.hidden) return;
-      timer = window.setTimeout(() => { advance.current(); start(); }, intervalMs);
+      timer = window.setTimeout(() => { if (!document.hidden) advance.current(); start(); }, intervalMs);
     };
     const onVisibility = () => (document.hidden ? stop() : start());
     document.addEventListener('visibilitychange', onVisibility);

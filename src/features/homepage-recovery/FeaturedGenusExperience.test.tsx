@@ -314,3 +314,14 @@ it('reports a permission boundary, an outage and an empty answer as different st
   expect(state()?.querySelector('a')?.getAttribute('href')).toBe('/genus/Masdevallia');
   expect(host.querySelectorAll('[role="status"]')).toHaveLength(1);
 });
+
+it('does not state absence before any photograph page has been read', async () => {
+  daily.continuum!.media.items = [];
+  const fetched = vi.fn(async () => page([], null));
+  vi.stubGlobal('fetch', fetched);
+  vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} });
+  render(); await settle();
+  expect(fetched).not.toHaveBeenCalled();
+  expect(host.querySelector('[data-journey-state]')?.getAttribute('data-journey-state')).toBe('loading');
+  expect(host.textContent).not.toContain('No displayable photographs');
+});

@@ -7,7 +7,7 @@ import JourneyState, { JOURNEY_STATE_HEADING, journeyStateForFailure } from './J
 afterEach(cleanup);
 
 describe('JourneyState', () => {
-  it('keeps the six kinds distinct and gives every non-loading state a next step', () => {
+  it('gives absent, withheld, permission-required and unavailable distinct headings and a next step', () => {
     expect(new Set(Object.values(JOURNEY_STATE_HEADING)).size).toBe(5);
     for (const kind of ['absent', 'withheld', 'permission_required', 'unavailable'] as const) {
       const { unmount } = render(<MemoryRouter><JourneyState kind={kind} detail={`detail for ${kind}`}
