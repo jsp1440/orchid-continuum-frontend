@@ -550,6 +550,7 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
   const pendingRetries = useRef(new Map<string, { conversationId: string; payload: Parameters<typeof sendCalyxTurn>[1] }>());
   const [, refreshPendingRetries] = useState(0);
   const [retryConfirmed, setRetryConfirmed] = useState(false);
+  const [retryNoticeDismissed, setRetryNoticeDismissed] = useState(false);
 
   const submitElapsedSeconds = useElapsedSeconds(submitting);
   const scrollAnchorRef = useRef<HTMLDivElement | null>(null);
@@ -566,6 +567,12 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
   const speechStartEpochRef = useRef(0);
   const missionLookupAttemptsRef = useRef<Set<string>>(new Set());
 
+  const resetRetryConfirmation = useCallback(() => setRetryConfirmed(false), []);
+  const dismissRetryNotice = useCallback(() => {
+    setRetryConfirmed(false);
+    setRetryNoticeDismissed(true);
+  }, []);
+
   const focusMessageInput = useCallback(() => {
     window.setTimeout(() => messageInputRef.current?.focus(), 0);
   }, []);
@@ -574,8 +581,9 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
   const { state: micState, interimTranscript, error: speechInputError, startListening, stopListening } = useCalyxSpeechInput(
     useCallback((transcript: string) => {
       if (speechStartEpochRef.current !== speechContextEpochRef.current) return;
+      resetRetryConfirmation();
       setMessage((current) => (current ? `${current} ${transcript}`.trim() : transcript));
-    }, []),
+    }, [resetRetryConfirmation]),
   );
   const startVoiceInput = useCallback(() => {
     // Authorize the current context only if the hook really created a recognizer.
@@ -611,6 +619,7 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
     refreshPendingRetries((value) => value + 1);
     setRetryConfirmed(false);
     setConversationError(null);
+    setRetryNoticeDismissed(false);
     // Do not leave the original payload in the composer ready for an accidental
     // normal send. A distinct follow-up draft is safe to keep.
     setMessage((draft) => draft.trim() === pending.payload.message.trim() ? "" : draft);
@@ -902,6 +911,7 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
       const isNetwork = error instanceof CalyxApiError && error.kind === "network_error";
       if (mountedRef.current && isNetwork && targetConversationId && submittedPayload && !turnCommitted) {
         pendingRetries.current.set(activeProjectId, { conversationId: targetConversationId, payload: submittedPayload });
+        setRetryNoticeDismissed(false);
         refreshPendingRetries((version) => version + 1);
       }
       if (!isActiveLifecycleRequest(requestId, activeProjectId)) return;
@@ -931,6 +941,7 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
       submissionLockRef.current = null;
       setSubmitting(false);
       setRetryConfirmed(false);
+      setRetryNoticeDismissed(false);
       setWorkspaceStatus(null);
       cancelSpeech();
       stopVoiceInput();
@@ -941,6 +952,7 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
   function newConversation() {
     requestIdRef.current += 1;
     setRetryConfirmed(false);
+    setRetryNoticeDismissed(false);
     cancelSpeech();
     stopVoiceInput();
     conversationIdRef.current = null;
@@ -980,6 +992,7 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
   }
 
   function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
+    resetRetryConfirmation();
     const files = Array.from(event.target.files ?? []);
     if (files.length) {
       setUploadedFiles((current) => {
@@ -993,6 +1006,7 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
   }
 
   function removeFile(index: number) {
+    resetRetryConfirmation();
     setUploadedFiles((current) => current.filter((_, fileIndex) => fileIndex !== index));
     setSelectedAttachmentIndex((current) => {
       if (current === null) return null;
@@ -1006,6 +1020,7 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
     const requestId = requestIdRef.current;
     const targetProjectId = activeProjectIdRef.current;
     setRetryConfirmed(false);
+    setRetryNoticeDismissed(false);
     cancelSpeech();
     invalidateVoiceInput();
     conversationIdRef.current = null;
@@ -1060,6 +1075,7 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
   function addDocumentContext(text: string, fileName = selectedAttachment?.name ?? "workspace selection") {
     const prompt = buildCalyxDocumentContextPrompt(fileName, text);
     if (!prompt) return;
+    resetRetryConfirmation();
     setMessage((current) => (current ? `${current}\n\n${prompt}` : prompt));
     focusMessageInput();
   }
@@ -1085,7 +1101,7 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
         <div className="grid gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)]">
           <section className="rounded-xl border bg-card">
             <div className="max-h-[62vh] min-h-80 space-y-5 overflow-y-auto p-5" aria-live="polite">
-              {!messages.length ? <div className="mx-auto max-w-3xl py-14 text-center"><h2 className="text-2xl font-semibold">What would you like to work on?</h2><p className="mt-3 text-sm text-muted-foreground">Ask a scientific question, request a literature review, or ask Calyx to prepare chart/map-ready research output.</p><div className="mt-6 grid gap-3 text-left sm:grid-cols-2">{CALYX_STARTER_QUESTIONS.map((question) => <button className="rounded-2xl border bg-background px-4 py-3 text-sm hover:bg-muted" key={question} onClick={() => { setMessage(question); focusMessageInput(); }} type="button"><span className="font-medium">Ask CALYX</span><span className="mt-1 block text-muted-foreground">{question}</span></button>)}</div></div> : messages.map((turn) => {
+              {!messages.length ? <div className="mx-auto max-w-3xl py-14 text-center"><h2 className="text-2xl font-semibold">What would you like to work on?</h2><p className="mt-3 text-sm text-muted-foreground">Ask a scientific question, request a literature review, or ask Calyx to prepare chart/map-ready research output.</p><div className="mt-6 grid gap-3 text-left sm:grid-cols-2">{CALYX_STARTER_QUESTIONS.map((question) => <button className="rounded-2xl border bg-background px-4 py-3 text-sm hover:bg-muted" key={question} onClick={() => { resetRetryConfirmation(); setMessage(question); focusMessageInput(); }} type="button"><span className="font-medium">Ask CALYX</span><span className="mt-1 block text-muted-foreground">{question}</span></button>)}</div></div> : messages.map((turn) => {
                 const citations = turn.role === "calyx" && Array.isArray(turn.metadata?.citations) ? turn.metadata.citations as CalyxCitation[] : [];
                 // The evidence sentences are printed once: in the panel when it can
                 // show them, otherwise where the backend put them in the answer.
@@ -1114,7 +1130,7 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
             <form className="border-t p-4" onSubmit={submit}>
               {interimTranscript ? <p className="mb-2 text-xs italic text-muted-foreground">{interimTranscript}…</p> : null}
               <label className="sr-only" htmlFor="calyx-message">Message Calyx</label>
-              <textarea className="min-h-24 w-full resize-y rounded-xl border bg-background px-4 py-3" id="calyx-message" maxLength={MAX_CALYX_MESSAGE_CHARS} onChange={(event) => { setMessage(event.target.value); }} onKeyDown={handleKeyDown} placeholder="Message Calyx… (Ctrl+Enter to send)" ref={messageInputRef} value={message} />
+              <textarea className="min-h-24 w-full resize-y rounded-xl border bg-background px-4 py-3" id="calyx-message" maxLength={MAX_CALYX_MESSAGE_CHARS} onChange={(event) => { resetRetryConfirmation(); setMessage(event.target.value); }} onKeyDown={handleKeyDown} placeholder="Message Calyx… (Ctrl+Enter to send)" ref={messageInputRef} value={message} />
               <div className="mt-1 flex flex-wrap justify-between gap-2"><p className="text-xs text-muted-foreground">No word-count cap; the backend uses model token budgets and preserves long research prompts.</p><p className={`text-xs ${message.length >= MAX_CALYX_MESSAGE_CHARS * 0.9 ? "text-amber-600" : "text-muted-foreground"}`}>{message.length.toLocaleString()} / {MAX_CALYX_MESSAGE_CHARS.toLocaleString()} characters</p></div>
               <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-3">
@@ -1137,13 +1153,16 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
                 <div className="mt-3 rounded-xl border bg-muted/40 p-3 text-sm">
                   <p>The connection may have dropped after CALYX completed the turn. Check conversation history before deciding whether to send it again.</p>
                   <button className="mt-3 rounded-full border px-3 py-1" disabled={submitting} onClick={discardUncertainTurn} type="button">I checked history; do not resend</button>
-                  {canRetryInCurrentThread ? (
+                  {canRetryInCurrentThread ? retryNoticeDismissed ? (
+                    <button className="mt-3 rounded-full border px-3 py-1" disabled={submitting} onClick={() => setRetryNoticeDismissed(false)} type="button">Review retry safety</button>
+                  ) : (
                     <div className="mt-3 flex flex-wrap items-center gap-3 text-xs">
                       <label className="flex items-center gap-2">
                         <input checked={retryConfirmed} className="h-3 w-3" onChange={(event) => setRetryConfirmed(event.target.checked)} type="checkbox" />
                         I checked history and still want to send this message again.
                       </label>
                       <button className="rounded-full border border-current px-3 py-1 hover:bg-background/60 disabled:opacity-50" disabled={!retryConfirmed || submitting} onClick={() => void sendMessage(true)} type="button">Retry after checking history</button>
+                      <button className="rounded-full border px-3 py-1" disabled={submitting} onClick={dismissRetryNotice} type="button">Dismiss notice</button>
                     </div>
                   ) : (
                     <button className="mt-3 rounded-full border px-3 py-1" disabled={submitting} onClick={() => void loadConversation(pendingRetry.conversationId)} type="button">Open conversation to check history</button>
@@ -1198,7 +1217,7 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
 
             <section className="rounded-xl border bg-card p-5">
               <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Preview</p><h2 className="mt-2 text-2xl font-semibold">Scientific viewer</h2></div>{fileTextContent ? <button className="rounded-md border px-3 py-2 text-xs hover:bg-muted disabled:opacity-50" disabled={!fileTextContent} onClick={askAboutSelection} type="button">{selectedDocumentText ? "Ask CALYX about selection" : "Ask CALYX about visible text"}</button> : null}</div>
-              {!selectedAttachment ? <p className="mt-4 text-sm text-muted-foreground">Select an attached paper or image to keep it visible while you talk to CALYX.</p> : previewUrl && selectedAttachment.type === "application/pdf" ? <iframe className="mt-4 h-[28rem] w-full rounded-lg border bg-background" src={previewUrl} title={selectedAttachment.name} /> : previewUrl && selectedAttachment.type.startsWith("image/") ? <img alt={selectedAttachment.name} className="mt-4 max-h-[28rem] w-full rounded-lg border object-contain" src={previewUrl} /> : fileTextContent ? <div className="mt-4 space-y-3">{structuredPreview ? <div className="space-y-4 rounded-lg border bg-background p-4"><div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-medium">Structured data preview</p><p className="text-xs text-muted-foreground">{structuredPreview.summary}</p></div><div className="overflow-auto rounded-md border"><table className="min-w-full text-left text-xs"><thead className="bg-muted/60"><tr>{structuredPreview.columns.map((column) => <th className="px-3 py-2 font-medium" key={column}>{column}</th>)}</tr></thead><tbody>{structuredPreview.rows.map((row, rowIndex) => <tr className="border-t align-top" key={`structured-row-${rowIndex}`}>{structuredPreview.columns.map((column) => <td className="px-3 py-2 text-muted-foreground" key={`${column}-${rowIndex}`}>{row[column] === null ? "—" : String(row[column])}</td>)}</tr>)}</tbody></table></div>{structuredPreview.chart ? <ChartContainer className="h-56 w-full" config={{ value: { label: structuredPreview.chart.valueKey, color: "hsl(var(--primary))" } }}><BarChart accessibilityLayer data={structuredPreview.chart.points}><CartesianGrid vertical={false} /><XAxis axisLine={false} dataKey="label" minTickGap={24} tickLine={false} /><ChartTooltip content={<ChartTooltipContent hideLabel />} /><Bar dataKey="value" fill="var(--color-value)" radius={[6, 6, 0, 0]} /></BarChart></ChartContainer> : null}</div> : null}<pre className="max-h-[28rem] overflow-auto rounded-lg border bg-background p-4 text-xs leading-6" onMouseUp={handleViewerMouseUp}>{fileTextContent}</pre><textarea className="min-h-24 w-full rounded-lg border bg-background px-3 py-2 text-sm" onChange={(event) => { setDocumentContext(event.target.value); }} placeholder="Paste a paper excerpt or dataset rows to ground the next CALYX turn." value={documentContext} /><div className="flex justify-end"><button className="rounded-md border px-3 py-2 text-xs hover:bg-muted disabled:opacity-50" disabled={!documentContext.trim()} onClick={addPastedDocumentContext} type="button">Add excerpt to message</button></div></div> : <p className="mt-4 text-sm text-muted-foreground">Preview is available tonight for PDFs, images, and text-oriented research files. Backend upload and canonical rendering remain blocked until the CALYX file contract is deployed.</p>}
+              {!selectedAttachment ? <p className="mt-4 text-sm text-muted-foreground">Select an attached paper or image to keep it visible while you talk to CALYX.</p> : previewUrl && selectedAttachment.type === "application/pdf" ? <iframe className="mt-4 h-[28rem] w-full rounded-lg border bg-background" src={previewUrl} title={selectedAttachment.name} /> : previewUrl && selectedAttachment.type.startsWith("image/") ? <img alt={selectedAttachment.name} className="mt-4 max-h-[28rem] w-full rounded-lg border object-contain" src={previewUrl} /> : fileTextContent ? <div className="mt-4 space-y-3">{structuredPreview ? <div className="space-y-4 rounded-lg border bg-background p-4"><div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-medium">Structured data preview</p><p className="text-xs text-muted-foreground">{structuredPreview.summary}</p></div><div className="overflow-auto rounded-md border"><table className="min-w-full text-left text-xs"><thead className="bg-muted/60"><tr>{structuredPreview.columns.map((column) => <th className="px-3 py-2 font-medium" key={column}>{column}</th>)}</tr></thead><tbody>{structuredPreview.rows.map((row, rowIndex) => <tr className="border-t align-top" key={`structured-row-${rowIndex}`}>{structuredPreview.columns.map((column) => <td className="px-3 py-2 text-muted-foreground" key={`${column}-${rowIndex}`}>{row[column] === null ? "—" : String(row[column])}</td>)}</tr>)}</tbody></table></div>{structuredPreview.chart ? <ChartContainer className="h-56 w-full" config={{ value: { label: structuredPreview.chart.valueKey, color: "hsl(var(--primary))" } }}><BarChart accessibilityLayer data={structuredPreview.chart.points}><CartesianGrid vertical={false} /><XAxis axisLine={false} dataKey="label" minTickGap={24} tickLine={false} /><ChartTooltip content={<ChartTooltipContent hideLabel />} /><Bar dataKey="value" fill="var(--color-value)" radius={[6, 6, 0, 0]} /></BarChart></ChartContainer> : null}</div> : null}<pre className="max-h-[28rem] overflow-auto rounded-lg border bg-background p-4 text-xs leading-6" onMouseUp={handleViewerMouseUp}>{fileTextContent}</pre><textarea className="min-h-24 w-full rounded-lg border bg-background px-3 py-2 text-sm" onChange={(event) => { resetRetryConfirmation(); setDocumentContext(event.target.value); }} placeholder="Paste a paper excerpt or dataset rows to ground the next CALYX turn." value={documentContext} /><div className="flex justify-end"><button className="rounded-md border px-3 py-2 text-xs hover:bg-muted disabled:opacity-50" disabled={!documentContext.trim()} onClick={addPastedDocumentContext} type="button">Add excerpt to message</button></div></div> : <p className="mt-4 text-sm text-muted-foreground">Preview is available tonight for PDFs, images, and text-oriented research files. Backend upload and canonical rendering remain blocked until the CALYX file contract is deployed.</p>}
               {selectedDocumentText ? <p className="mt-3 text-xs text-muted-foreground">Selected text is ready to append to the next message.</p> : null}
             </section>
           </aside>

@@ -115,4 +115,16 @@ describe("server-owned Calyx conversation API", () => {
     await expect(sendCalyxTurn("conversation-1", { message: "Did that turn commit?" }))
       .rejects.toMatchObject({ kind: "network_error", message: "response body interrupted" });
   });
+  it("treats a failed successful-response body read as an uncertain network outcome", async () => {
+    const response = {
+      ok: true,
+      json: vi.fn().mockRejectedValue(new TypeError("response body interrupted")),
+    } as unknown as Response;
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response));
+
+    await expect(sendCalyxTurn("conversation-1", { message: "A question" })).rejects.toMatchObject({
+      kind: "network_error",
+      message: "response body interrupted",
+    });
+  });
 });

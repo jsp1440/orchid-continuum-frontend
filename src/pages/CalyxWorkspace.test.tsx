@@ -1551,4 +1551,150 @@ describe("CalyxWorkspace conversation lifecycle", () => {
       expect((container.querySelector("#calyx-message") as HTMLTextAreaElement).value).toBe("");
     });
   });
+  it("retains the uncertain-turn guard after dismissing, editing, and attaching a file", async () => {
+    mocks.createCalyxConversation.mockResolvedValue(buildConversation("retry-cancel-thread"));
+    mocks.sendCalyxTurn
+      .mockRejectedValueOnce(new CalyxApiError("network_error", "Backend asleep"))
+      .mockResolvedValueOnce(buildTurnResult("retry-cancel-thread", "Recovered answer"));
+    mocks.getCalyxConversation.mockResolvedValue(
+      buildConversation("retry-cancel-thread", [
+        {
+          message_id: "retry-answer",
+          conversation_id: "retry-cancel-thread",
+          role: "calyx",
+          content: "Recovered answer",
+          created_at: "2026-08-10T00:00:03Z",
+        },
+      ]),
+    );
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter>
+          <CalyxWorkspace />
+        </MemoryRouter>,
+      );
+    });
+    await flush(2);
+
+    await act(async () => {
+      mocks.pushTranscript("Original retry message");
+    });
+
+    await act(async () => {
+      container.querySelector("form")?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    await flush(4);
+
+    await act(async () => {
+      getButton(container, "Dismiss notice").click();
+    });
+
+    await act(async () => {
+      const textarea = container.querySelector("#calyx-message") as HTMLTextAreaElement;
+      setInputValue(textarea, "An edited draft");
+      const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
+      Object.defineProperty(fileInput, "files", { configurable: true, value: [new File(["data"], "paper.txt", { type: "text/plain" })] });
+      fileInput.dispatchEvent(new Event("change", { bubbles: true }));
+      setInputValue(textarea, "Original retry message");
+    });
+    await flush(2);
+
+    expect(getButton(container, "Review retry safety")).toBeTruthy();
+    await act(async () => {
+      container.querySelector("form")?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    await flush(2);
+    expect(mocks.sendCalyxTurn).toHaveBeenCalledTimes(1);
+    expect((container.querySelector("#calyx-message") as HTMLTextAreaElement).value).toBe("Original retry message");
+
+    await act(async () => getButton(container, "Review retry safety").click());
+    await flush();
+    await act(async () => (container.querySelector('input[type="checkbox"]') as HTMLInputElement).click());
+    await act(async () => getButton(container, "Retry after checking history").click());
+    await flush(4);
+    expect(mocks.sendCalyxTurn).toHaveBeenCalledTimes(2);
+    expect(container.textContent).toContain("Recovered answer");
+  });
+
+  it("ignores a conversation load that finishes after the project changes", async () => {
+    const pendingLoad = deferred<ConversationFixture>();
+    mocks.listCalyxConversations.mockResolvedValue({
+      conversations: [
+        {
+          conversation_id: "old-project-thread",
+          title: "Old project thread",
+          created_at: "2026-08-10T00:00:00Z",
+          message_count: 1,
+        },
+      ],
+      persistence_mode: "postgres",
+    });
+    mocks.getCalyxConversation.mockReturnValue(pendingLoad.promise);
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter>
+          <CalyxWorkspace />
+        </MemoryRouter>,
+      );
+    });
+    await flush(3);
+
+    await act(async () => {
+      getButton(container, "Old project thread").click();
+    });
+    await flush();
+    expect(container.textContent).toContain("Loading conversation…");
+
+    await act(async () => {
+      setInputValue(container.querySelector("#calyx-project") as HTMLInputElement, "new-project");
+    });
+    await flush(2);
+    expect(container.textContent).not.toContain("Loading conversation…");
+    expect(getContextValue(container, "Project")).toBe("new-project");
+
+    pendingLoad.resolve(
+      buildConversation("old-project-thread", [
+        {
+          message_id: "old-project-message",
+          conversation_id: "old-project-thread",
+          role: "calyx",
+          content: "Old project response",
+          created_at: "2026-08-10T00:00:03Z",
+        },
+      ]),
+    );
+    await flush(3);
+
+    expect(getContextValue(container, "Project")).toBe("new-project");
+    expect(getContextValue(container, "Conversation")).toBe("Not started yet");
+    expect(container.textContent).not.toContain("Old project response");
+  });
+  it.each(["draft", "voice", "attachment"])("revokes retry acknowledgement after changing %s", async (change) => {
+    mocks.createCalyxConversation.mockResolvedValue(buildConversation("ack-thread"));
+    mocks.sendCalyxTurn.mockRejectedValueOnce(new CalyxApiError("network_error", "Connection lost"));
+    await act(async () => { root.render(<MemoryRouter><CalyxWorkspace initialQuestion="Original question" /></MemoryRouter>); });
+    await flush(2);
+    await act(async () => { container.querySelector("form")?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+    await flush(4);
+    const confirmation = container.querySelector('input[type="checkbox"]') as HTMLInputElement;
+    await act(async () => confirmation.click());
+    expect(confirmation.checked).toBe(true);
+    await act(async () => {
+      if (change === "draft") setInputValue(container.querySelector("#calyx-message") as HTMLTextAreaElement, "Follow-up question");
+      else if (change === "voice") mocks.pushTranscript("More context");
+      else {
+        const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+        Object.defineProperty(input, "files", { configurable: true, value: [new File(["data"], "paper.txt", { type: "text/plain" })] });
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+    });
+    await flush(2);
+    expect(confirmation.checked).toBe(false);
+    expect((getButton(container, "Retry after checking history") as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => { container.querySelector("form")?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+    expect(mocks.sendCalyxTurn).toHaveBeenCalledTimes(1);
+  });
+
 });
