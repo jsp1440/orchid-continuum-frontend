@@ -438,6 +438,51 @@ describe('elevation thematic layer (dem-elevation)', () => {
     await expect(failing.sampleMany([{ lat: 10, lng: -84 }])).resolves.toEqual([null]);
   });
 
+  it('retries transient missing tiles instead of caching failure', async () => {
+    const loader = vi.fn<TileLoader>().mockResolvedValueOnce(null).mockResolvedValueOnce(flatTile(1200));
+    const sampler = new ElevationSampler({ loader });
+    await expect(sampler.sample(10, -84)).resolves.toBeNull();
+    await expect(sampler.sample(10, -84)).resolves.toBe(1200);
+    expect(loader).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not poison a replacement request when the previous viewport aborts', async () => {
+    const old = new AbortController();
+    const current = new AbortController();
+    let rejectOld!: (reason: unknown) => void;
+    const loader = vi.fn<TileLoader>()
+      .mockImplementationOnce(() => new Promise((_, reject) => { rejectOld = reject; }))
+      .mockResolvedValueOnce(flatTile(1500));
+    const sampler = new ElevationSampler({ loader });
+    const first = sampler.sample(10, -84, old.signal);
+    await Promise.resolve();
+    old.abort();
+    const replacement = sampler.sample(10, -84, current.signal);
+    rejectOld(new DOMException('Viewport changed', 'AbortError'));
+    await expect(first).resolves.toBeNull();
+    await expect(replacement).resolves.toBe(1500);
+    await expect(sampler.sample(10, -84)).resolves.toBe(1500);
+    expect(loader).toHaveBeenCalledTimes(2);
+  });
+
+  it('recovers an active overlapping sample when its shared request is aborted', async () => {
+    const old = new AbortController();
+    const current = new AbortController();
+    let rejectOld!: (reason: unknown) => void;
+    const loader = vi.fn<TileLoader>()
+      .mockImplementationOnce(() => new Promise((_, reject) => { rejectOld = reject; }))
+      .mockResolvedValueOnce(flatTile(1800));
+    const sampler = new ElevationSampler({ loader });
+    const first = sampler.sample(10, -84, old.signal);
+    const overlapping = sampler.sample(10, -84, current.signal);
+    await Promise.resolve();
+    old.abort();
+    rejectOld(new DOMException('Viewport changed', 'AbortError'));
+    await expect(first).resolves.toBeNull();
+    await expect(overlapping).resolves.toBe(1800);
+    expect(loader).toHaveBeenCalledTimes(2);
+  });
+
   it('evicts the least-recently-used tile beyond the cache bound', async () => {
     const loader = loaderReturning(flatTile(0));
     const sampler = new ElevationSampler({ loader, template: 't', zoom: 4, maxCachedTiles: 1 });

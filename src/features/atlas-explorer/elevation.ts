@@ -187,8 +187,8 @@ export class ElevationSampler {
   private readonly loader: TileLoader;
   private readonly zoom: number;
   private readonly maxCachedTiles: number;
-  private readonly cache = new Map<string, { data: Uint8ClampedArray | null; used: number }>();
-  private readonly pending = new Map<string, Promise<Uint8ClampedArray | null>>();
+  private readonly cache = new Map<string, { data: Uint8ClampedArray; used: number }>();
+  private readonly pending = new Map<string, { promise: Promise<Uint8ClampedArray | null>; signal?: AbortSignal }>();
   private tick = 0;
 
   constructor(options: ElevationSamplerOptions) {
@@ -199,27 +199,39 @@ export class ElevationSampler {
   }
 
   private async tile(key: string, addr: TileAddress, signal?: AbortSignal): Promise<Uint8ClampedArray | null> {
+    if (signal?.aborted) return null;
     const hit = this.cache.get(key);
     if (hit !== undefined) {
       hit.used = ++this.tick;
       return hit.data;
     }
-    let promise = this.pending.get(key);
-    if (!promise) {
-      promise = this.loader(tileUrl(this.template, addr.z, addr.x, addr.y), signal).catch(() => null);
-      this.pending.set(key, promise);
-      try {
-        const data = await promise;
-        this.remember(key, data);
-        return data;
-      } finally {
-        this.pending.delete(key);
-      }
+    const existing = this.pending.get(key);
+    if (existing && !existing.signal?.aborted) {
+      const data = await existing.promise;
+      if (signal?.aborted) return null;
+      // A different viewport owns the shared request's signal. Its cleanup
+      // must not turn this still-active sample into a missing tile.
+      if (existing.signal?.aborted) return this.tile(key, addr, signal);
+      return data;
     }
-    return promise;
+    const promise = Promise.resolve()
+      .then(() => this.loader(tileUrl(this.template, addr.z, addr.x, addr.y), signal))
+      .catch(() => null);
+    const request = { promise, signal };
+    this.pending.set(key, request);
+    try {
+      const data = await promise;
+      if (signal?.aborted) return null;
+      // Missing, cancelled and transiently failed loads can be retried.
+      if (data) this.remember(key, data);
+      return data;
+    } finally {
+      // An old cancelled request must not remove a newer request's dedupe entry.
+      if (this.pending.get(key) === request) this.pending.delete(key);
+    }
   }
 
-  private remember(key: string, data: Uint8ClampedArray | null): void {
+  private remember(key: string, data: Uint8ClampedArray): void {
     this.cache.set(key, { data, used: ++this.tick });
     while (this.cache.size > this.maxCachedTiles) {
       let oldestKey: string | null = null;

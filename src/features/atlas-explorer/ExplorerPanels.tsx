@@ -457,13 +457,15 @@ export function Legend({ colorMode, mode, activeLayers }: { colorMode: ColorMode
     items = [swatch(PALETTE.cluster, 'Cluster of records (count shown); click to zoom')];
   } else if (colorMode === 'elevation' && elevationLayer) {
     const legend = elevationLayer.legend;
-    const gradient = `linear-gradient(to right, ${legend.stops.map((s) => s.color).join(', ')})`;
+    const minimum = legend.stops[0].value;
+    const maximum = legend.stops[legend.stops.length - 1].value;
+    const gradient = `linear-gradient(to right, ${legend.stops.map((s) => `${s.color} ${((s.value - minimum) / (maximum - minimum)) * 100}%`).join(', ')})`;
     items = [
       <li key="elevation-ramp">
         <div className="h-2.5 w-40 rounded-full" style={{ background: gradient }} aria-hidden />
         <div className="mt-0.5 flex w-40 justify-between text-[10px] text-slate-500">
           <span>{legend.stops[0].label}</span>
-          <span>{legend.stops[Math.floor(legend.stops.length / 2)].label}</span>
+          <span>{((minimum + maximum) / 2).toLocaleString('en-US')} m</span>
           <span>{legend.stops[legend.stops.length - 1].label}</span>
         </div>
       </li>,
