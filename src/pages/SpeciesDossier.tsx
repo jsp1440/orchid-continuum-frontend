@@ -44,6 +44,7 @@ import SpeciesPhotoGallery from '@/features/species-gallery/SpeciesPhotoGallery'
 import JourneyState from '@/components/journey/JourneyState';
 import '@/components/journey/journey-state.css';
 import { dossierNameStanding } from '@/lib/dossierNameStanding';
+import EvidenceManifestPanel from '@/features/species-gallery/EvidenceManifestPanel';
 
 const EVIDENCE_STATE_LABEL: Record<EvidenceState, string> = {
   available: 'Available',
@@ -780,6 +781,7 @@ const SpeciesDossier: React.FC = () => {
                     />
                   ) : (
                     <div className="space-y-4">
+                      <EvidenceManifestPanel dossier={dossier} />
                       {DOSSIER_SECTIONS.map(({ key, label }) => (
                         <DossierSectionBlock
                           key={key}

@@ -54,3 +54,34 @@ describe('readEvidenceManifest', () => {
     expect(corrupt(m => { m.sections[distribution].withheld = []; })).toBeNull();
   });
 });
+
+describe('evidence manifest 1.1.0', () => {
+  const modern = () => {
+    const m = manifest();
+    m.contract_version = '1.1.0';
+    m.sections.forEach(s => { s.state_qualifier = null; });
+    const poll = m.sections[EVIDENCE_MANIFEST_SECTIONS.indexOf('pollinator_relationships')];
+    Object.assign(poll, {
+      state: 'present', state_qualifier: 'unreviewed_pollination_record_only',
+      served_record_count: 2, absent_meaning: null,
+      sources: [{ ...group, relation: 'cited_pollination_record' }],
+    });
+    return { m, poll };
+  };
+  it('keeps qualified unreviewed citations and source identifiers', () => {
+    const { m } = modern();
+    const section = readEvidenceManifest(m)?.sections.find(s => s.section === 'pollinator_relationships');
+    expect(section).toMatchObject({ kind: 'present', stateQualifier: 'unreviewed_pollination_record_only',
+      sources: [{ recordIds: ['fixture:1', 'fixture:2'], relation: 'cited_pollination_record' }] });
+  });
+  it('refuses missing, contradictory and misplaced qualifiers', () => {
+    const { m, poll } = modern();
+    delete poll.state_qualifier;
+    expect(readEvidenceManifest(m)).toBeNull();
+    poll.state_qualifier = 'reviewed_pollination_record';
+    expect(readEvidenceManifest(m)).toBeNull();
+    poll.state_qualifier = 'unreviewed_pollination_record_only';
+    m.sections[0].state_qualifier = 'reviewed_pollination_record';
+    expect(readEvidenceManifest(m)).toBeNull();
+  });
+});
