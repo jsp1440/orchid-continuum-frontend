@@ -88,4 +88,26 @@ describe("AppLayout renders the public homepage", () => {
     expect(container.textContent).not.toContain("Something went wrong");
     expect(container.textContent).not.toContain("The page encountered an unexpected error");
   });
+
+  it("explains the Orchid Continuum first, above the featured orchid", () => {
+    act(() => {
+      root.render(
+        <MemoryRouter initialEntries={["/"]}>
+          <AppLayout />
+        </MemoryRouter>,
+      );
+    });
+    const intro = container.querySelector("#what-is-the-continuum");
+    expect(intro).not.toBeNull();
+    expect(intro?.querySelector("h1")?.textContent).toContain("Connecting the world's orchid knowledge");
+    expect(intro?.querySelector('a[href="/knowledge-graph"]')?.textContent).toBe("Explore the Graph");
+    expect(intro?.querySelector('a[href="/calyx"]')?.textContent).toBe("Meet Calyx");
+
+    // The explainer is the first section in <main>, ahead of the hero photograph.
+    const firstSection = container.querySelector("main section");
+    expect(firstSection?.id).toBe("what-is-the-continuum");
+
+    const links = Array.from(intro!.querySelectorAll("a")).map((a) => a.getAttribute("href"));
+    expect(links).toEqual(expect.arrayContaining(["/species", "/atlas", "/calyx", "/lexicon"]));
+  });
 });

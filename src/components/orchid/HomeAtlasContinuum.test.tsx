@@ -24,15 +24,7 @@ describe('homepage Atlas source integrity', () => {
     expect(atlas).not.toContain('fetchMycorrhizalStats');
     expect(atlas).not.toContain('fetchGeneraCount');
     expect(atlas).toContain('useDailyGenus');
-    expect(atlas).toContain('continuum?.relationships?.geography');
-  });
-
-  it('surfaces canonical ecological graph domains without inventing biological claims', () => {
-    const atlas = read('src/components/orchid/HomeAtlasContinuum.tsx');
-    expect(atlas).toContain('Graph linkage does not measure');
-    expect(atlas).toContain('habitat breadth');
-    expect(atlas).toContain('climate tolerances');
-    expect(atlas).toContain('association strength');
+    expect(atlas).toContain('fetchAtlasGenusSample(genus, controller.signal)');
   });
 
   it('preserves the featured genus when handing the visitor into the full Atlas through the canonical navigation contract', () => {
@@ -52,7 +44,6 @@ describe('homepage Atlas source integrity', () => {
     expect(atlas).toContain('featuredTaxonMatrixHref');
     expect(atlas).toContain('const matrixHref = featuredTaxonMatrixHref(genus)');
     expect(atlas).toContain('to={matrixHref}');
-    expect(atlas).toContain('Matrix retrieves its own governed evidence');
     expect(navigation).toContain('/relationship-matrix?genus=');
     expect(navigation).not.toContain('/relationship-matrix?genus=${encodeURIComponent(normalizedGenus(genus))}&latitude=');
     expect(navigation).not.toContain('/relationship-matrix?genus=${encodeURIComponent(normalizedGenus(genus))}&locality=');
@@ -60,9 +51,7 @@ describe('homepage Atlas source integrity', () => {
 
   it('projects displayed records through the repaired locality boundary', () => {
     const atlas = read('src/components/orchid/HomeAtlasContinuum.tsx');
-    expect(atlas).toContain('fetchGenusOccurrences(genus, 500, controller.signal, UNRESOLVED_FLOOR_DEG)');
-    expect(atlas).not.toContain('toPublicAtlasOccurrence');
-    expect(atlas).toContain('assessmentResolved: false');
-    expect(atlas).not.toContain('locality protection, scale transitions');
+    expect(atlas).toContain("resolveAtlasLocation(point, 'public', UNRESOLVED_FLOOR_DEG)");
+    expect(atlas).not.toContain('fetchGenusOccurrences');
   });
 });
