@@ -561,6 +561,7 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
   const conversationIdRef = useRef<string | null>(null);
   const activeProjectIdRef = useRef(DEFAULT_PROJECT_ID);
   const previousProjectIdRef = useRef(DEFAULT_PROJECT_ID);
+  const restoredProjectIdRef = useRef<string | null>(null);
   const speechContextEpochRef = useRef(0);
   const speechStartEpochRef = useRef(0);
   const missionLookupAttemptsRef = useRef<Set<string>>(new Set());
@@ -602,6 +603,19 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
     }
     return null;
   }, [conversation?.messages, missions]);
+  const discardUncertainTurn = () => {
+    if (submitting) return;
+    const pending = pendingRetries.current.get(normalizedProjectId);
+    if (!pending) return;
+    pendingRetries.current.delete(normalizedProjectId);
+    refreshPendingRetries((value) => value + 1);
+    setRetryConfirmed(false);
+    setConversationError(null);
+    // Do not leave the original payload in the composer ready for an accidental
+    // normal send. A distinct follow-up draft is safe to keep.
+    setMessage((draft) => draft.trim() === pending.payload.message.trim() ? "" : draft);
+    setWorkspaceStatus("Uncertain turn will not be resent. You can ask a new question.");
+  };
   const selectedAttachment = selectedAttachmentIndex === null ? null : uploadedFiles[selectedAttachmentIndex] ?? null;
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const structuredPreview = useMemo(
@@ -613,6 +627,8 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
     activeProjectIdRef.current = normalizedProjectId;
     if (previousProjectIdRef.current === normalizedProjectId) return;
     previousProjectIdRef.current = normalizedProjectId;
+    const preserveRoutedQuestion = restoredProjectIdRef.current === normalizedProjectId && message === initialQuestion;
+    restoredProjectIdRef.current = null;
     cancelSpeech();
     invalidateVoiceInput();
 
@@ -621,9 +637,9 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
       fileTextContent ||
       documentContext.trim() ||
       selectedDocumentText.trim() ||
-      message.trim(),
+      (!preserveRoutedQuestion && message.trim()),
     );
-    setMessage("");
+    if (!preserveRoutedQuestion) setMessage("");
     setUploadedFiles([]);
     setSelectedAttachmentIndex(null);
     setFileTextContent(null);
@@ -641,6 +657,7 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
     fileTextContent,
     message,
     normalizedProjectId,
+    initialQuestion,
     selectedDocumentText,
     invalidateVoiceInput,
     uploadedFiles.length,
@@ -665,14 +682,20 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
     const restore = async () => {
       try {
         const stored = JSON.parse(window.localStorage.getItem(STORAGE_KEY) || "{}") as { conversationId?: string; projectId?: string; speakReplies?: boolean };
-        if (stored.projectId) setProjectId(stored.projectId);
+        if (stored.projectId) {
+          restoredProjectIdRef.current = normalizeProjectId(stored.projectId);
+          setProjectId(stored.projectId);
+        }
         if (typeof stored.speakReplies === "boolean") setSpeakReplies(stored.speakReplies);
         if (stored.conversationId) {
           const restored = await getCalyxConversation(stored.conversationId);
           if (active && mountedRef.current && requestIdRef.current === restoreRequestId && (!stored.projectId || shouldReuseConversation(restored, stored.projectId))) {
             setConversation(restored);
             conversationIdRef.current = restored.conversation_id;
-            if (!stored.projectId && restored.project_id) setProjectId(restored.project_id);
+            if (!stored.projectId && restored.project_id) {
+              restoredProjectIdRef.current = normalizeProjectId(restored.project_id);
+              setProjectId(restored.project_id);
+            }
           } else if (active && mountedRef.current && requestIdRef.current === restoreRequestId && stored.projectId) {
             setWorkspaceStatus(`A saved CALYX thread for another project was skipped so project ${normalizeProjectId(stored.projectId)} stays clean.`);
           }
@@ -1113,6 +1136,7 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
               {pendingRetry ? (
                 <div className="mt-3 rounded-xl border bg-muted/40 p-3 text-sm">
                   <p>The connection may have dropped after CALYX completed the turn. Check conversation history before deciding whether to send it again.</p>
+                  <button className="mt-3 rounded-full border px-3 py-1" disabled={submitting} onClick={discardUncertainTurn} type="button">I checked history; do not resend</button>
                   {canRetryInCurrentThread ? (
                     <div className="mt-3 flex flex-wrap items-center gap-3 text-xs">
                       <label className="flex items-center gap-2">

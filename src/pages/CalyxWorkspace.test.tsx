@@ -583,6 +583,42 @@ describe("CalyxWorkspace conversation lifecycle", () => {
     expect(container.textContent).toContain("Calyx could not complete that turn.");
   });
 
+  it.each([true, false])("preserves a routed question when restoring a project (stored project: %s)", async (hasProject) => {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      conversationId: "saved-thread", ...(hasProject ? { projectId: "atlas-project" } : {}),
+    }));
+    mocks.getCalyxConversation.mockResolvedValue({ ...buildConversation("saved-thread"), project_id: "atlas-project" });
+    await act(async () => { root.render(<MemoryRouter><CalyxWorkspace initialQuestion="Which observations support this taxon?" /></MemoryRouter>); });
+    await flush(4);
+    expect((container.querySelector("#calyx-project") as HTMLInputElement).value).toBe("atlas-project");
+    expect((container.querySelector("#calyx-message") as HTMLTextAreaElement).value).toBe("Which observations support this taxon?");
+    await act(async () => { setInputValue(container.querySelector("#calyx-project") as HTMLInputElement, "other-project"); });
+    await flush(2);
+    expect((container.querySelector("#calyx-message") as HTMLTextAreaElement).value).toBe("");
+  });
+
+  it.each([false, true])("can decline an uncertain turn and send a new question (edited draft: %s)", async (edited) => {
+    mocks.createCalyxConversation.mockResolvedValue(buildConversation("uncertain-thread"));
+    mocks.sendCalyxTurn.mockRejectedValueOnce(new CalyxApiError("network_error", "Connection lost"))
+      .mockResolvedValueOnce(buildTurnResult("uncertain-thread", "Follow-up answer"));
+    await act(async () => { root.render(<MemoryRouter><CalyxWorkspace initialQuestion="Original question" /></MemoryRouter>); });
+    await flush(2);
+    await act(async () => { container.querySelector("form")?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+    await flush(4);
+    expect(mocks.sendCalyxTurn).toHaveBeenCalledTimes(1);
+    if (edited) await act(async () => { setInputValue(container.querySelector("#calyx-message") as HTMLTextAreaElement, "New question"); });
+    await act(async () => { getButton(container, "I checked history; do not resend").click(); });
+    await flush(2);
+    expect((container.querySelector("#calyx-message") as HTMLTextAreaElement).value).toBe(edited ? "New question" : "");
+    expect(container.textContent).not.toContain("Retry after checking history");
+    expect(mocks.sendCalyxTurn).toHaveBeenCalledTimes(1);
+    if (!edited) await act(async () => { setInputValue(container.querySelector("#calyx-message") as HTMLTextAreaElement, "New question"); });
+    await act(async () => { container.querySelector("form")?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+    await flush(4);
+    expect(mocks.sendCalyxTurn).toHaveBeenCalledTimes(2);
+    expect(mocks.sendCalyxTurn.mock.calls[1][1].message).toBe("New question");
+  });
+
   it("does not automatically resend an uncertain turn and requires acknowledgement before retry", async () => {
     vi.useFakeTimers();
     mocks.createCalyxConversation.mockResolvedValue(buildConversation("retry-thread"));
