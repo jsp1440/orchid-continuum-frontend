@@ -53,6 +53,7 @@ function dossierFixture(genus: string) {
       accepted_name: `${genus} accepta`, authorship: null, rank: 'species', genus, specific_epithet: 'accepta',
       taxonomic_status: 'fixture_identity_only', synonyms: [`${genus} vetus`],
     },
+    graph_identity: { status: 'available', link_state: 'linked', older_id: '2004', kg_node_id: 100, canonical_key: 'taxon:8004', canonical_key_kind: 'backbone_row', accepted_name: `${genus} accepta` },
     nomenclature: { state: 'available', summary: 'Fixture nomenclature summary; not scientific evidence.', items: [], receipts: [receipt], unavailable_reason: null },
     ...sections,
     atlas: { contract_version: 'oc-species-atlas-v1', taxon_id: '2004', generated_at: '2026-01-01T00:00:00.000Z', layers: [], unavailable_layers: ['all'], provenance: [] },
@@ -89,6 +90,29 @@ async function serveFixtures(page: Page, pageCursors: (string | null)[], dossier
     canonical_dossier_url: null, candidates: [], partner_slug: null, reciprocal_source_url: null,
     explanation: 'Fixture: no federation source.',
   } }));
+  await page.route('**/api/platform/species/*/evidence-manifest**', route => {
+    const url = new URL(route.request().url());
+    const genus = new URL(page.url()).searchParams.get('name')?.split(' ')[0] ?? '';
+    expect(decodeURIComponent(url.pathname.split('/').at(-2)!)).toBe('calyx:2004');
+    expect(url.searchParams.get('name')).toBe(`${genus} accepta`);
+    const names = ['description_morphology', 'matrix_traits', 'mycorrhizal_relationships', 'pollinator_relationships', 'ecology',
+      'distribution', 'cultivation', 'conservation', 'literature', 'glossary_terms', 'illustrations'];
+    return route.fulfill({ json: {
+      schema: 'oc.species-dossier.evidence-manifest.v1', contract_version: '1.1.0',
+      taxon: { accepted_taxon_ref: 'taxon:8004', dossier_ref: 'calyx:2004', scientific_name: `${genus} accepta` },
+      fills_gaps: false, is_scientific_review: false,
+      sources_read: ['graph relationship facet: pollination_cited', 'graph relationship facet: flower_visitation',
+        'graph relationship facet: remark_pollinator', 'graph relationship facet: mycorrhiza_cited'],
+      sections: names.map(section => section === 'pollinator_relationships' ? {
+        section, state: 'present', state_qualifier: 'unreviewed_pollination_record_only',
+        served_record_count: 1, is_evidence_of_absence: false, withheld: [],
+        sources: [{ kind: 'knowledge_graph_edge', origin: FIXTURE_SOURCE, relation: 'cited_pollination_record',
+          record_count: 1, review_state: 'unreviewed', record_ids: ['oc_graph.kg_edges:3'], citations: [] }],
+      } : { section, state: 'absent', state_qualifier: null, served_record_count: 0,
+        is_evidence_of_absence: false, absent_meaning: 'no_record_for_this_section_in_the_sources_read',
+        sources: [], withheld: [] }),
+    } });
+  });
   await page.route('**/api/platform/species/*/dossier', route => {
     const id = decodeURIComponent(new URL(route.request().url()).pathname.split('/').at(-2)!);
     dossierReads.push(id);
@@ -185,6 +209,11 @@ for (const size of SIZES) {
       const protologue = page.locator('[data-testid="dossier-section"][data-section-label="Protologue"]');
       await expect(protologue.getByTestId('evidence-state')).toHaveText('Unavailable');
       await expect(protologue).toContainText('Fixture: this section was not supplied.');
+      const manifest = page.getByTestId('dossier-evidence-manifest');
+      await expect(manifest).toContainText('Unreviewed pollination citations only; not reviewed pollination evidence.');
+      await expect(manifest).toContainText('oc_graph.kg_edges:3');
+      await expect(manifest).toContainText('distribution: not assessed');
+      await expect(manifest).not.toContainText('Includes a reviewed pollination record.');
       await standing.scrollIntoViewIfNeeded();
       await capture(page, testInfo, `${size.label}-2-dossier-synonym-shown-as-synonym`);
       await nomenclature.scrollIntoViewIfNeeded();
@@ -203,6 +232,7 @@ for (const size of SIZES) {
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(`${genus} incerta`);
       await expect(page.getByTestId('dossier-name-standing')).toHaveCount(0);
       await expect(page.getByTestId('dossier-section')).toHaveCount(0);
+      await expect(page.getByTestId('dossier-evidence-manifest')).toHaveCount(0);
       expect(dossierReads).toContain('2005');
       await refused.scrollIntoViewIfNeeded();
       await capture(page, testInfo, `${size.label}-4-dossier-identity-not-confirmed`);

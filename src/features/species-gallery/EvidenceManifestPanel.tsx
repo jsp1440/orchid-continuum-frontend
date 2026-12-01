@@ -18,6 +18,13 @@ export function manifestForDossier(payload: unknown, key: string, pageId: string
     ? parsed : null;
 }
 
+const SCOPED_FACETS = new Set([
+  'graph relationship facet: pollination_cited',
+  'graph relationship facet: flower_visitation',
+  'graph relationship facet: remark_pollinator',
+  'graph relationship facet: mycorrhiza_cited',
+]);
+
 const LABELS = {
   reviewed_pollination_record: 'Includes a reviewed pollination record.',
   unreviewed_pollination_record_only: 'Unreviewed pollination citations only; not reviewed pollination evidence.',
@@ -73,9 +80,12 @@ export default function EvidenceManifestPanel({ dossier }: { dossier: SpeciesDos
         <>
           <p className="text-xs">Scope: {state.manifest.sourcesRead.join('; ')}. This is not a scientific review.</p>
           <ul className="space-y-2 text-xs">
-            {state.manifest.sections.map(section => (
+            {state.manifest.sections.map(section => {
+              const notAssessed = section.kind === 'absent' && state.manifest.sourcesRead.every(source => SCOPED_FACETS.has(source)) &&
+                section.section !== 'pollinator_relationships' && section.section !== 'mycorrhizal_relationships';
+              return (
               <li key={section.section}>
-                <strong>{section.section.replace(/_/g, ' ')}: {section.kind}</strong>
+                <strong>{section.section.replace(/_/g, ' ')}: {notAssessed ? 'not assessed' : section.kind}</strong>
                 {section.kind === 'present' && (
                   <div>
                     {section.section === 'pollinator_relationships' && <p>{section.stateQualifier
@@ -83,7 +93,7 @@ export default function EvidenceManifestPanel({ dossier }: { dossier: SpeciesDos
                       : 'Legacy manifest: pollination qualification unavailable.'}</p>}
                     <p>{section.servedRecordCount} retrieved records.</p>
                     {section.sources.map((source, index) => (
-                      <p key={index}>{source.origin} · {source.reviewState ?? 'review state unavailable'}
+                      <p className="break-all" key={index}>{source.origin} · {source.reviewState ?? 'review state unavailable'}
                         {source.relation && ` · ${source.relation}`}
                         {source.recordIds?.length ? ` · ${source.recordIds.join(', ')}` : ''}
                         {source.citations.length ? ` · ${source.citations.join('; ')}` : ''}
@@ -91,12 +101,13 @@ export default function EvidenceManifestPanel({ dossier }: { dossier: SpeciesDos
                     ))}
                   </div>
                 )}
-                {section.kind === 'absent' && <p>{ABSENT_SECTION_DETAIL}</p>}
+                {section.kind === 'absent' && <p>{notAssessed ? 'This section was not assessed by the graph facets listed above.' : ABSENT_SECTION_DETAIL}</p>}
                 {section.kind !== 'absent' && section.withheld.map((item, index) => (
                   <p key={index}>{item.recordCount} withheld · {item.reason}</p>
                 ))}
               </li>
-            ))}
+              );
+            })}
           </ul>
         </>
       ) : state.kind === 'loading' ? (

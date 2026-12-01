@@ -1,10 +1,8 @@
 /**
  * Reader for `oc.species-dossier.evidence-manifest.v1` (contract versions 1.0.0 and 1.1.0).
  *
- * Status when this was written: a backend draft whose producer is not mounted on a
- * route, so the dossier page does not read it yet. This maps each of its eleven
- * sections onto the shared journey states so the page can show present, absent and
- * withheld as three different things when a route serves the manifest.
+ * Maps each of its eleven sections onto shared journey states for the identity-bound
+ * Species Dossier reader. The scope of sources read is preserved.
  *
  * It fails closed: anything that is not exactly this contract reads as null, and the
  * caller shows an unavailable state. Absence here is a statement about retrieval
