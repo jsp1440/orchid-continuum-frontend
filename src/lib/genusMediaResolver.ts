@@ -1,11 +1,11 @@
-import { fetchSpeciesExhibit } from '@/lib/speciesExhibit';
+import { fetchSpeciesExhibit, type MediaLicenceTerms } from '@/lib/speciesExhibit';
 import { speciesExhibitMediaCandidates } from '@/lib/speciesExhibitMedia';
 import { CALYX_BACKEND_BASE_URL } from '@/lib/backendConfig';
 import { fetchWithColdStartRetry } from '@/lib/coldStartFetch';
 import { isBrowserEmbeddableImageUrl } from '@/lib/embeddableImageUrl';
-import { normalizedMediaKey } from '@/lib/genusProfileDataQuality';
+import { displayScientificName, normalizedMediaKey } from '@/lib/genusProfileDataQuality';
 
-export type GenusMediaItem = {
+export type GenusMediaItem = MediaLicenceTerms & {
   media_id: string;
   taxon_id: string | null;
   scientific_name: string;
@@ -63,6 +63,23 @@ export function isInaturalistPhotographUrl(value: string): boolean {
     && /^\/photos\/\d+\//.test(url.pathname);
 }
 
+export function isHeroBinomial(scientificName: string): boolean {
+  const parts = scientificName.trim().split(/\s+/);
+  return parts.length >= 2 && /^[a-z-]+$/.test(parts[1]);
+}
+
+/** Keep preflight and the public homepage hero in the same display order. */
+export function homepageHeroMedia(items: readonly GenusMediaItem[], genus: string): GenusMediaItem[] {
+  const credited = (item: GenusMediaItem) => typeof item.attribution === 'string' && Boolean(item.attribution.trim());
+  return publicGenusMediaItems(items)
+    .filter(item => item.genus?.toLowerCase() === genus.toLowerCase()
+      && displayScientificName(item.scientific_name).split(' ')[0].toLowerCase() === genus.toLowerCase()
+      && new URL(item.image_url).hostname !== 'sweetgum.nybg.org')
+    .sort((a, b) => Number(credited(b)) - Number(credited(a))
+      || Number(isHeroBinomial(b.scientific_name)) - Number(isHeroBinomial(a.scientific_name))
+      || Number(isInaturalistPhotographUrl(b.image_url)) - Number(isInaturalistPhotographUrl(a.image_url)));
+}
+
 /**
  * Reuse licensed photographs already attached to the canonical species exhibit
  * when the genus media batch contains only unusable embeds. Never query a
@@ -78,6 +95,8 @@ async function exhibitPhotographs(genus: string, signal?: AbortSignal): Promise<
       image_url: photo.url, thumbnail_url: photo.url,
       source_name: photo.source as string, source_record_url: null,
       license: photo.license, attribution: photo.rights_holder || photo.observer_name,
+      licence_name: photo.licence_name, licence_url: photo.licence_url,
+      share_alike_notice: photo.share_alike_notice, unmodified_only: photo.unmodified_only,
       media_kind: 'photograph' as const, quality_score: null,
     })));
 }
