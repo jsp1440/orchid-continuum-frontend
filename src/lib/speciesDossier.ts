@@ -180,9 +180,10 @@ export type FederationResolveResult = {
 };
 
 /**
- * A dossier or resolver read the server answered with a non-success status.
- * The status is kept so a caller can tell a permission boundary (401/403) from
- * an outage; it is never read as "nothing recorded".
+ * A failed Calyx species request. `status` is the HTTP status the backend answered with (null when
+ * no answer arrived or the answer was not a contract body), `errorCode` is the backend's own
+ * `detail.error` when it names one (e.g. `identity_mismatch`), and `invalidContract` marks a 200
+ * whose body is not the published contract.
  */
 export class SpeciesDossierReadError extends Error {
   constructor(
@@ -194,16 +195,134 @@ export class SpeciesDossierReadError extends Error {
   }
 }
 
+export class SpeciesDossierRequestError extends Error {
+  readonly status: number | null;
+  readonly errorCode: string | null;
+  readonly invalidContract: boolean;
+
+  constructor(
+    message: string,
+    options: { status?: number | null; errorCode?: string | null; invalidContract?: boolean } = {},
+  ) {
+    super(message);
+    this.name = 'SpeciesDossierRequestError';
+    this.status = options.status ?? null;
+    this.errorCode = options.errorCode ?? null;
+    this.invalidContract = options.invalidContract === true;
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function backendErrorCode(body: string): string | null {
+  try {
+    const parsed: unknown = JSON.parse(body);
+    const detail = isRecord(parsed) ? parsed.detail : null;
+    return isRecord(detail) && typeof detail.error === 'string' && detail.error ? detail.error : null;
+  } catch {
+    return null;
+  }
+}
+
 async function readJson<T>(response: Response): Promise<T> {
   if (!response.ok) {
     const body = await response.text();
-    throw new SpeciesDossierReadError(
-      body || `Calyx request failed with ${response.status}`,
-      response.status,
-    );
+    throw new SpeciesDossierRequestError(body || `Calyx request failed with ${response.status}`, {
+      status: response.status,
+      errorCode: backendErrorCode(body),
+    });
   }
   return (await response.json()) as T;
 }
+
+const EVIDENCE_STATES: readonly string[] = [
+  'available',
+  'provisional',
+  'conflicting',
+  'modeled',
+  'inferred',
+  'unavailable',
+];
+
+/**
+ * The dossier sections the species page renders. `mycorrhizae` is in the envelope but is not
+ * rendered from it (the page has its own mycorrhizal block), so it is not validated here.
+ */
+export const SPECIES_DOSSIER_RENDERED_SECTIONS = [
+  'nomenclature',
+  'protologue',
+  'type_material',
+  'historical_media',
+  'living_media',
+  'morphology',
+  'distribution',
+  'ecology',
+  'phenology',
+  'pollinators',
+  'conservation',
+  'literature',
+  'cultivation',
+  'knowledge_graph',
+  'calyx_narrative',
+  'research_gaps',
+] as const satisfies ReadonlyArray<keyof SpeciesDossierEnvelope>;
+
+function nonEmptyString(value: unknown): boolean {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
+function isRecordArray(value: unknown): boolean {
+  return Array.isArray(value) && value.every(isRecord);
+}
+
+// Check text at the network boundary, before React reads it. Missing/null text
+// retains the existing empty-state behavior; malformed supplied content refuses
+// the entire dossier rather than hiding part of its evidence or provenance.
+function isOptionalText(value: unknown): boolean {
+  return value == null || typeof value === 'string';
+}
+
+function isRenderedReceipt(value: unknown): boolean {
+  return isRecord(value) &&
+    ['source_id', 'source_name', 'license', 'attribution', 'source_url']
+      .every((key) => isOptionalText(value[key]));
+}
+
+function isDossierSection(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    typeof value.state === 'string' &&
+    EVIDENCE_STATES.includes(value.state) &&
+    isOptionalText(value.summary) &&
+    isOptionalText(value.unavailable_reason) &&
+    isRecordArray(value.items) &&
+    Array.isArray(value.receipts) && value.receipts.every(isRenderedReceipt)
+  );
+}
+
+/**
+ * Boundary check for an `oc-species-dossier-v1` body. Returns the payload itself, untouched, when
+ * the fields the species page reads have the contract's shape, and null otherwise. Nothing is
+ * repaired, defaulted or dropped: a body that fails is not a dossier. Keys this client does not
+ * know are allowed, so an additive backend field never hides a real dossier.
+ */
+export function parseSpeciesDossierEnvelope(payload: unknown): SpeciesDossierEnvelope | null {
+  if (!isRecord(payload)) return null;
+  if (payload.contract_version !== 'oc-species-dossier-v1') return null;
+  const identity = payload.identity;
+  if (!isRecord(identity)) return null;
+  if (!nonEmptyString(identity.taxon_id) || !nonEmptyString(identity.accepted_name)) return null;
+  for (const key of SPECIES_DOSSIER_RENDERED_SECTIONS) {
+    if (!isDossierSection(payload[key])) return null;
+  }
+  if (!isRecordArray(payload.partner_references)) return null;
+  return payload as unknown as SpeciesDossierEnvelope;
+}
+
+const INVALID_DOSSIER_CONTRACT =
+  'The species dossier response did not match the oc-species-dossier-v1 contract.';
 
 export async function fetchSpeciesDossier(
   taxonId: string,
@@ -213,7 +332,30 @@ export async function fetchSpeciesDossier(
     `${CALYX_BACKEND_BASE_URL}/api/platform/species/${encodeURIComponent(taxonId)}/dossier`,
     { signal },
   );
-  return readJson<SpeciesDossierEnvelope>(response);
+  let payload: unknown;
+  try {
+    payload = await readJson<unknown>(response);
+  } catch (error) {
+    if (error instanceof SpeciesDossierRequestError || signal?.aborted) throw error;
+    // Only a parse failure says the body is not JSON. Any other failure means the body never
+    // fully arrived (the read broke mid-stream), which is a transport failure: nothing was
+    // received that could be judged against the contract. Rethrown as-is, it is read as
+    // `service_unavailable` like a failed fetch.
+    if (!(error instanceof SyntaxError)) throw error;
+    // A 200 whose body is not JSON at all.
+    throw new SpeciesDossierRequestError(INVALID_DOSSIER_CONTRACT, {
+      status: response.status,
+      invalidContract: true,
+    });
+  }
+  const dossier = parseSpeciesDossierEnvelope(payload);
+  if (!dossier) {
+    throw new SpeciesDossierRequestError(INVALID_DOSSIER_CONTRACT, {
+      status: response.status,
+      invalidContract: true,
+    });
+  }
+  return dossier;
 }
 
 export async function fetchSpeciesAtlas(
@@ -311,6 +453,23 @@ export function sectionMessage(section: DossierSection): string {
 // is the page's subject; otherwise the subject name is resolved through the
 // canonical federation resolver, and an ambiguous name is left for a human.
 
+/**
+ * Why no dossier is shown. These are different facts and are kept apart:
+ * - `not_found`: the backend answered that no canonical record exists;
+ * - `identity_mismatch`: a canonical record was found but it is a different taxon than the page's
+ *   subject (by the exact-name rule below, or by the backend's own 409), so it is withheld;
+ * - `service_unavailable`: the backend could not be reached or could not answer, so whether a
+ *   dossier exists is not known;
+ * - `invalid_contract`: the backend answered 200 with a body that is not the dossier contract;
+ * - `no_subject`: neither a route id nor a subject name was given to look up.
+ */
+export type DossierUnavailableReason =
+  | 'not_found'
+  | 'identity_mismatch'
+  | 'service_unavailable'
+  | 'invalid_contract'
+  | 'no_subject';
+
 export type DossierSubjectResolution =
   | { state: 'resolved'; dossier: SpeciesDossierEnvelope; via: 'route_id' | 'subject_name' }
   | {
@@ -345,6 +504,26 @@ function failedRead(status: number | null): DossierSubjectResolution {
     ? { state: 'permission_required', status }
     : { state: 'unavailable', status };
 }
+
+/** `DossierSubjectResolution` whose `unavailable` member always says why. */
+export type DossierSubjectResolutionWithReason =
+  | Extract<DossierSubjectResolution, { state: 'resolved' | 'ambiguous' }>
+  | { state: 'unavailable'; reason: DossierUnavailableReason };
+
+/** The reason a failed dossier request stands for. An unrecognised failure is never read as absence. */
+export function dossierFailureReason(error: unknown): DossierUnavailableReason {
+  if (error instanceof SpeciesDossierRequestError) {
+    if (error.invalidContract) return 'invalid_contract';
+    if (error.status === 404) return 'not_found';
+    if (error.status === 409 && error.errorCode === 'identity_mismatch') return 'identity_mismatch';
+  }
+  return 'service_unavailable';
+}
+
+export type DossierSubjectOutcome = {
+  resolution: DossierSubjectResolution;
+  reason: DossierUnavailableReason | null;
+};
 
 export type DossierSubjectDeps = {
   fetchDossier: (taxonId: string, signal?: AbortSignal) => Promise<SpeciesDossierEnvelope>;
@@ -400,81 +579,87 @@ export function subjectNameFromSlug(slug: string | null | undefined): string | n
   return name;
 }
 
+/** One governed read: typed journey state and optional diagnostic are kept together. */
+export async function resolveDossierForSubjectOutcome(
+  routeId: string,
+  subjectName: string | null,
+  deps: DossierSubjectDeps,
+  signal?: AbortSignal,
+): Promise<DossierSubjectOutcome> {
+  const result = (resolution: DossierSubjectResolution, reason: DossierUnavailableReason | null = null): DossierSubjectOutcome =>
+    ({ resolution, reason });
+  const failure = (error: unknown) => result(failedRead(dossierReadFailureStatus(error)), dossierFailureReason(error));
+  let byRoute: SpeciesDossierEnvelope | null = null;
+  let routeFailure: number | null | undefined;
+  let routeReason: DossierUnavailableReason = 'service_unavailable';
+  try {
+    byRoute = await deps.fetchDossier(routeId, signal);
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    routeFailure = dossierReadFailureStatus(error);
+    routeReason = dossierFailureReason(error);
+  }
+  const subject = subjectName?.trim() || null;
+  if (byRoute && (!subject || isSubject(byRoute, subject))) {
+    return result({ state: 'resolved', dossier: byRoute, via: 'route_id' });
+  }
+  // A failed identifying read remains a failure, including a 404. The reason
+  // names the response, not a conclusion that no canonical species exists.
+  if (!subject) return result(failedRead(routeFailure ?? null), routeId.trim() ? routeReason : 'no_subject');
+  const noMatch = (): DossierSubjectOutcome => routeFailure !== undefined && routeFailure !== 404
+    ? result(failedRead(routeFailure), routeReason)
+    : result({ state: 'unconfirmed' }, byRoute ? 'identity_mismatch' : routeReason);
+  let resolution: FederationResolveResult;
+  try {
+    resolution = await deps.resolveSpecies({ name: subject }, signal);
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    return failure(error);
+  }
+  // Resolver normalization is a lead, never permission to widen the subject.
+  if (resolution.status === 'ambiguous') {
+    const candidates = (resolution.candidates ?? []).filter((candidate) => sameScientificName(candidate.accepted_name, subject));
+    return candidates.length ? result({ state: 'ambiguous', subjectName: subject, candidates }) : noMatch();
+  }
+  if (resolution.status === 'unresolved' || resolution.status === 'invalid') return noMatch();
+  if (resolution.status !== 'resolved' || !resolution.taxon_id) {
+    return result({ state: 'unavailable', status: null }, 'service_unavailable');
+  }
+  let dossier = byRoute && byRoute.identity?.taxon_id === resolution.taxon_id ? byRoute : null;
+  if (!dossier) {
+    try {
+      dossier = await deps.fetchDossier(resolution.taxon_id, signal);
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      return failure(error);
+    }
+  }
+  return isSubject(dossier, subject)
+    ? result({ state: 'resolved', dossier, via: 'subject_name' })
+    : { ...noMatch(), reason: 'identity_mismatch' };
+}
+
+/** Canonical typed journey result; no response reason erases its state/status. */
 export async function resolveDossierForSubject(
   routeId: string,
   subjectName: string | null,
   deps: DossierSubjectDeps,
   signal?: AbortSignal,
 ): Promise<DossierSubjectResolution> {
-  let byRoute: SpeciesDossierEnvelope | null = null;
-  // `undefined`: the route read answered. A number or null: it failed, with that status.
-  let routeFailure: number | null | undefined;
-  try {
-    byRoute = await deps.fetchDossier(routeId, signal);
-  } catch (error) {
-    if (signal?.aborted) throw error;
-    byRoute = null;
-    routeFailure = dossierReadFailureStatus(error);
-  }
+  return (await resolveDossierForSubjectOutcome(routeId, subjectName, deps, signal)).resolution;
+}
 
-  const subject = subjectName && subjectName.trim() ? subjectName.trim() : null;
-  if (byRoute && (!subject || isSubject(byRoute, subject))) {
-    return { state: 'resolved', dossier: byRoute, via: 'route_id' };
-  }
-  // With no subject name the route dossier is the only way to identify the
-  // page, so its failure (a 404 included) is the outcome.
-  if (!subject) return failedRead(routeFailure ?? null);
-
-  // "No match" is only an answer when the route read did not fail for a reason
-  // other than "no dossier under this id": a route dossier that could not be
-  // read might have been this subject. The route id may belong to another id
-  // space, so its 404 alone is expected and the name resolver is the authority.
-  const noMatch = (): DossierSubjectResolution =>
-    routeFailure !== undefined && routeFailure !== 404
-      ? failedRead(routeFailure)
-      : { state: 'unconfirmed' };
-
-  let resolution: FederationResolveResult;
-  try {
-    resolution = await deps.resolveSpecies({ name: subject }, signal);
-  } catch (error) {
-    if (signal?.aborted) throw error;
-    return failedRead(dossierReadFailureStatus(error));
-  }
-
-  // The resolver normalises names before matching (it drops forma, subspecies
-  // and cultivar qualifiers), so its answer is a lead, not an identity. Every
-  // dossier or candidate it leads to is held to the same exact-name check as
-  // the route dossier: a species-level record is never shown for an
-  // infraspecific or cultivar subject.
-  if (resolution.status === 'ambiguous') {
-    const candidates = (resolution.candidates ?? []).filter((candidate) =>
-      sameScientificName(candidate.accepted_name, subject),
-    );
-    return candidates.length > 0
-      ? { state: 'ambiguous', subjectName: subject, candidates }
-      : noMatch();
-  }
-  if (resolution.status === 'unresolved' || resolution.status === 'invalid') return noMatch();
-  if (resolution.status !== 'resolved' || !resolution.taxon_id) {
-    // A "resolved" answer without a taxon, or a status outside the contract.
-    return { state: 'unavailable', status: null };
-  }
-  let dossier: SpeciesDossierEnvelope | null =
-    byRoute && byRoute.identity?.taxon_id === resolution.taxon_id ? byRoute : null;
-  if (!dossier) {
-    try {
-      dossier = await deps.fetchDossier(resolution.taxon_id, signal);
-    } catch (error) {
-      if (signal?.aborted) throw error;
-      // The resolver named this taxon, so its dossier read failing is a failure,
-      // whatever the status, not an answer about the subject.
-      return failedRead(dossierReadFailureStatus(error));
-    }
-  }
-  return isSubject(dossier, subject)
-    ? { state: 'resolved', dossier, via: 'subject_name' }
-    : noMatch();
+/** Compatibility reason projection; pages use the full typed outcome above. */
+export async function resolveDossierForSubjectWithReason(
+  routeId: string,
+  subjectName: string | null,
+  deps: DossierSubjectDeps,
+  signal?: AbortSignal,
+): Promise<DossierSubjectResolutionWithReason> {
+  const { resolution, reason } = await resolveDossierForSubjectOutcome(routeId, subjectName, deps, signal);
+  return resolution.state === 'resolved' || resolution.state === 'ambiguous'
+    ? resolution
+    : { state: 'unavailable', reason: reason ?? 'service_unavailable' };
 }
 
 export type PageSubject =

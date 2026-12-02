@@ -25,7 +25,9 @@ import {
   dossierBackboneTaxonId,
   fetchSpeciesDossier,
   pageSubject,
-  resolveDossierForSubject,
+  resolveDossierForSubjectOutcome,
+  type DossierUnavailableReason,
+  type DossierSubjectOutcome,
   resolveFederatedSpecies,
   sameScientificName,
   sectionExcerpts,
@@ -87,6 +89,17 @@ function formatConfidence(confidence: number | null): string {
   return confidence.toFixed(2);
 }
 
+const DOSSIER_UNAVAILABLE_COPY: Record<DossierUnavailableReason, string> = {
+  not_found: 'The evidence dossier read returned not found. That response does not establish whether a canonical taxon record exists.',
+  identity_mismatch:
+    'Withheld: the canonical record found for this page is a different taxon than the one this page is about.',
+  service_unavailable:
+    'The evidence service could not be reached, so it is not known whether a dossier exists.',
+  invalid_contract:
+    'The evidence service answered, but its response did not match the dossier contract, so nothing from it is shown.',
+  no_subject: 'No species identifier or name was given to look up.',
+};
+
 type SpeciesPublicRecordResult = SpeciesDossierData | null;
 
 /** Why the evidence dossier is not shown; each maps to its own journey state. */
@@ -134,6 +147,7 @@ const SpeciesDossier: React.FC = () => {
   // boundary and "no dossier is this subject" are different states.
   const [dossierFailure, setDossierFailure] = useState<DossierFailure | null>(null);
   const dossierError = dossierFailure !== null;
+  const [dossierUnavailableReason, setDossierUnavailableReason] = useState<DossierUnavailableReason | null>(null);
   const [subjectConflict, setSubjectConflict] = useState<
     Extract<PageSubject, { state: 'conflict' }> | null
   >(null);
@@ -176,8 +190,9 @@ const SpeciesDossier: React.FC = () => {
 
     setCandidateBusyId(candidateTaxonId);
     setDossierFailure(null);
+    setDossierUnavailableReason(null);
     try {
-      const resolution = await resolveDossierForSubject(
+      const { resolution, reason } = await resolveDossierForSubjectOutcome(
         candidateTaxonId,
         subjectName,
         { fetchDossier: fetchSpeciesDossier, resolveSpecies: resolveFederatedSpecies },
@@ -208,6 +223,7 @@ const SpeciesDossier: React.FC = () => {
       } else {
         if (resolution.state === 'ambiguous') setDossierAmbiguity(resolution);
         setDossierFailure(dossierFailureFor(resolution));
+        setDossierUnavailableReason(reason);
       }
     } catch {
       if (stillCurrent()) setDossierFailure('unavailable');
@@ -224,6 +240,7 @@ const SpeciesDossier: React.FC = () => {
     // route id alone may belong to another id space (see resolveDossierForSubject).
     setDossierLoading(true);
     setDossierFailure(null);
+    setDossierUnavailableReason(null);
     setDossierAmbiguity(null);
     setSubjectConflict(null);
     setDossier(null);
@@ -232,7 +249,7 @@ const SpeciesDossier: React.FC = () => {
     setFederation(null);
     speciesRequest
       .then((d) => {
-        if (signal.aborted) return { state: 'unavailable', status: null } as DossierSubjectResolution;
+        if (signal.aborted) return { resolution: { state: 'unavailable', status: null }, reason: null } as DossierSubjectOutcome;
         const publicName =
           (dossierCandidate && sameScientificName(linkedName, d?.scientific_name) ? d?.scientific_name : null) ||
           d?.canonical_name ||
@@ -244,20 +261,21 @@ const SpeciesDossier: React.FC = () => {
         const subject = pageSubject({ linkedName, publicName, slug: taxonomyId });
         if (subject.state === 'conflict') {
           if (!signal.aborted) setSubjectConflict(subject);
-          return { state: 'unavailable', status: null } as DossierSubjectResolution;
+          return { resolution: { state: 'unavailable', status: null }, reason: null } as DossierSubjectOutcome;
         }
-        return resolveDossierForSubject(
+        return resolveDossierForSubjectOutcome(
           dossierCandidate ?? taxonomyId,
           subject.name,
           { fetchDossier: fetchSpeciesDossier, resolveSpecies: resolveFederatedSpecies },
           signal,
         );
       })
-      .then((resolution) => {
+      .then(({ resolution, reason }) => {
         if (signal.aborted) return undefined;
         if (resolution.state !== 'resolved') {
           if (resolution.state === 'ambiguous') setDossierAmbiguity(resolution);
           setDossierFailure(dossierFailureFor(resolution));
+          setDossierUnavailableReason(reason);
           return undefined;
         }
         setDossier(resolution.dossier);
@@ -766,19 +784,25 @@ const SpeciesDossier: React.FC = () => {
                       actions={dossierNextSteps}
                     />
                   ) : dossierFailure === 'unconfirmed' ? (
-                    <JourneyState
-                      kind="absent"
-                      testId="dossier-identity-unconfirmed"
-                      detail="No evidence dossier is recorded under this exact name. A dossier for a related or similarly named taxon is not shown in its place."
-                      actions={dossierNextSteps}
-                    />
+                    <div>
+                      <JourneyState
+                        kind="absent"
+                        testId="dossier-identity-unconfirmed"
+                        detail="No evidence dossier is recorded under this exact name. A dossier for a related or similarly named taxon is not shown in its place."
+                        actions={dossierNextSteps}
+                      />
+                      <DossierReadDetail reason={dossierUnavailableReason} />
+                    </div>
                   ) : dossierError || !dossier ? (
-                    <JourneyState
-                      kind="unavailable"
-                      testId="dossier-unavailable"
-                      detail="Evidence dossier is not currently available. The dossier service could not be read, so no dossier is shown."
-                      actions={dossierNextSteps}
-                    />
+                    <div>
+                      <JourneyState
+                        kind="unavailable"
+                        testId="dossier-unavailable"
+                        detail="Evidence dossier is not currently available. The dossier service could not be read, so no dossier is shown."
+                        actions={dossierNextSteps}
+                      />
+                      <DossierReadDetail reason={dossierUnavailableReason} />
+                    </div>
                   ) : (
                     <div className="space-y-4">
                       <EvidenceManifestPanel dossier={dossier} />
@@ -802,6 +826,14 @@ const SpeciesDossier: React.FC = () => {
     </div>
   );
 };
+
+function DossierReadDetail({ reason }: { reason: DossierUnavailableReason | null }) {
+  return reason ? (
+    <div data-testid="dossier-unavailable-reason" data-reason={reason} className="mt-2">
+      <Empty>{DOSSIER_UNAVAILABLE_COPY[reason]}</Empty>
+    </div>
+  ) : null;
+}
 
 function Block({
   icon: Icon,
