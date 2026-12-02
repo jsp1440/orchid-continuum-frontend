@@ -282,11 +282,34 @@ export async function updateBackendIntelligenceItem(token: string, item: Intelli
 }
 
 export async function generateOwnerAudit(token: string, auditType: string, outputFormat: 'json' | 'markdown' | 'pdf' = 'markdown') {
-  return requestJson<{ audit: { id: string; content: string | JsonRecord; output_format: string } }>('/api/mission-control/owner/audits', {
+  return requestJson<{ audit: { id: string; content: string | JsonRecord; output_format: string; content_encoding?: string } }>('/api/mission-control/owner/audits', {
     method: 'POST',
     headers: ownerHeaders(token),
     body: JSON.stringify({ audit_type: auditType, output_format: outputFormat }),
   });
+}
+
+export function decodeOwnerAuditPdf(audit: {
+  content: unknown;
+  output_format: string;
+  content_encoding?: string;
+}): Blob {
+  const invalidPdf = 'The backend did not return a valid PDF audit.';
+  if (audit.output_format !== 'pdf' || audit.content_encoding !== 'base64' || typeof audit.content !== 'string') {
+    throw new Error(invalidPdf);
+  }
+
+  let binary: string;
+  try {
+    binary = atob(audit.content);
+  } catch {
+    throw new Error(invalidPdf);
+  }
+  if (!binary.startsWith('%PDF-')) {
+    throw new Error(invalidPdf);
+  }
+  const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
+  return new Blob([bytes], { type: 'application/pdf' });
 }
 
 export async function submitOwnerCommand(token: string, command: string, confirm = false) {

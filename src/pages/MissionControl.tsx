@@ -101,6 +101,7 @@ import {
   executiveAuditTemplates,
   fetchOwnerOperationsState,
   generateOwnerAudit,
+  decodeOwnerAuditPdf,
   generatePartnershipPacket,
   importLocalIntelligenceToBackend,
   lifecycleProjects,
@@ -929,24 +930,16 @@ function FocusItemCard({ item, onOpen }: { item: FocusItem; onOpen: (item: Focus
 }
 
 function downloadTextFile(filename: string, content: string, mime = 'text/markdown'): void {
-  const blob = new Blob([content], { type: `${mime};charset=utf-8` });
+  downloadBlob(filename, new Blob([content], { type: `${mime};charset=utf-8` }));
+}
+
+function downloadBlob(filename: string, blob: Blob): void {
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = url;
   anchor.download = filename;
   anchor.click();
   URL.revokeObjectURL(url);
-}
-
-function buildPdfAuditPlaceholder(sourceEndpoint: string, missingEvidence: string): string {
-  return [
-    'Mission Control Audit Placeholder (PDF fallback)',
-    `Timestamp: ${new Date().toISOString()}`,
-    'Confidence: medium',
-    `Evidence source: ${sourceEndpoint}`,
-    'Subsystem coverage: live/cached Mission Control telemetry',
-    `Missing evidence: ${missingEvidence}`,
-  ].join('\n');
 }
 
 function OwnerGuideCard({ guide }: { guide: OwnerSubsystemGuide }) {
@@ -2496,40 +2489,22 @@ const MissionControlContent: React.FC = () => {
   };
 
   const downloadAudit = async (template: ExecutiveAuditTemplate, format: 'markdown' | 'json' | 'pdf') => {
-    if (!ownerSession?.token && format !== 'pdf') {
+    if (!ownerSession?.token) {
       setOwnerActionMessage('Backend owner session required before Mission Control can generate live audits.');
       return;
     }
     try {
-      if (format === 'pdf' && !ownerSession?.token) {
-        const placeholder = buildPdfAuditPlaceholder(
-          missionControlMeta.sourceEndpoint,
-          'backend PDF generator unavailable in current session',
-        );
-        downloadTextFile(`${template.id}-executive-audit-placeholder.pdf.txt`, placeholder);
-        setOwnerActionMessage('PDF placeholder generated because backend owner audit session is unavailable.');
-        return;
-      }
-      if (!ownerSession?.token) {
-        setOwnerActionMessage('Backend owner session required before Mission Control can generate live audits.');
-        return;
-      }
       const result = await generateOwnerAudit(ownerSession.token, template.id, format);
-      const content = typeof result.audit.content === 'string' ? result.audit.content : JSON.stringify(result.audit.content, null, 2);
-      const extension = format === 'json' ? 'json' : format === 'pdf' ? 'pdf.txt' : 'md';
-      downloadTextFile(`${template.id}-executive-audit-${result.audit.id}.${extension}`, content);
+      const filename = `${template.id}-executive-audit-${result.audit.id}`;
+      if (format === 'pdf') {
+        downloadBlob(`${filename}.pdf`, decodeOwnerAuditPdf(result.audit));
+      } else {
+        const content = typeof result.audit.content === 'string' ? result.audit.content : JSON.stringify(result.audit.content, null, 2);
+        downloadTextFile(`${filename}.${format === 'json' ? 'json' : 'md'}`, content);
+      }
       await loadOwnerOperations(ownerSession.token);
       setOwnerActionMessage(`Generated live backend audit ${result.audit.id} (${format.toUpperCase()}).`);
     } catch (err) {
-      if (format === 'pdf') {
-        const placeholder = buildPdfAuditPlaceholder(
-          missionControlMeta.sourceEndpoint,
-          err instanceof Error ? err.message : 'backend PDF response unavailable',
-        );
-        downloadTextFile(`${template.id}-executive-audit-placeholder.pdf.txt`, placeholder);
-        setOwnerActionMessage('Backend PDF export unavailable; generated PDF placeholder with missing evidence summary.');
-        return;
-      }
       setOwnerActionMessage(err instanceof Error ? err.message : 'Audit generation failed');
     }
   };
