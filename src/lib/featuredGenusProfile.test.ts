@@ -194,6 +194,11 @@ describe('fetchFeaturedGenusProfile', () => {
     expect(await fetchFeaturedGenusProfile('Cattleya')).toEqual({ status: 'unavailable' });
   });
 
+  it('accepts a case-folded echo of the same requested genus', async () => {
+    fetchMock.mockResolvedValue({ ok: true, json: async () => profilePayload() });
+    expect((await fetchFeaturedGenusProfile('CATTLEYA')).status).toBe('ok');
+  });
+
   it('retains a genuine synonym resolution bound to the request', async () => {
     fetchMock.mockResolvedValue({ ok: true, json: async () => profilePayload({ requested_genus: 'Broughtonia' }) });
     const result = await fetchFeaturedGenusProfile('Broughtonia');

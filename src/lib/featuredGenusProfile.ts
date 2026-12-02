@@ -273,7 +273,7 @@ export async function fetchFeaturedGenusProfile(
       return { status: 'invalid_genus' };
     }
     const profile = normalizeFeaturedGenusProfile(payload);
-    if (!profile || normalizeFeaturedTaxonGenus(profile.requestedGenus) !== requested) {
+    if (!profile || normalizeFeaturedTaxonGenus(profile.requestedGenus).toLowerCase() !== requested.toLowerCase()) {
       return { status: 'unavailable' };
     }
     return { status: 'ok', profile };
