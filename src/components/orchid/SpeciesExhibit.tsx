@@ -91,6 +91,8 @@ const SpeciesExhibit: React.FC<SpeciesExhibitProps> = ({ genus, compact = false,
     [result.items, selectedTaxonId],
   );
 
+  if (compact && (loading || result.response?.requested_genus !== genus || !selected)) return null;
+
   if (loading) {
     return (
       <section
@@ -116,7 +118,7 @@ const SpeciesExhibit: React.FC<SpeciesExhibitProps> = ({ genus, compact = false,
             {result.items.length} evidence-grounded species {result.items.length === 1 ? 'story' : 'stories'}
           </h3>
           <p className="mt-2 text-sm leading-6 text-[#5d684c]">
-            Compare species in the featured genus. Open the research profile for sources and detailed evidence; unavailable evidence stays unavailable.
+            Select a species to inspect its records and sources.
           </p>
         </div>
         <Link
@@ -162,7 +164,7 @@ const SpeciesExhibit: React.FC<SpeciesExhibitProps> = ({ genus, compact = false,
                     {media.source ?? 'Source unavailable'}{media.license ? ` · ${media.license}` : ' · license unavailable'}
                   </div>
                 </>
-              ) : (
+              ) : !compact && (
                 <div className={`${compact ? "h-24 sm:h-32" : "h-44"} flex items-center justify-center gap-2 bg-[#efe7d2] px-4 text-center text-xs text-[#6c715e]`}>
                   <ImageOff className="h-4 w-4" />
                   <span>Representative image unavailable</span>
