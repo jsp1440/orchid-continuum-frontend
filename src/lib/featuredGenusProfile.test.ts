@@ -131,6 +131,19 @@ describe('normalizeFeaturedGenusProfile', () => {
     }
   });
 
+  it('rejects malformed count scope and composer cautions instead of discarding them', () => {
+    const payload = profilePayload();
+    (payload.taxonomy as Record<string, unknown>).recorded_species_count_scope = { text: 'bad scope' };
+    expect(normalizeFeaturedGenusProfile(payload)).toBeNull();
+    expect(normalizeFeaturedGenusProfile(profilePayload({ notes: ['valid caution', { text: 'lost caution' }] }))).toBeNull();
+  });
+
+  it.each(['known', 'unavailable'])('rejects a gap that contradicts a %s domain state', (state) => {
+    const payload = profilePayload();
+    payload.domains.pollinators.state = state;
+    expect(normalizeFeaturedGenusProfile(payload)).toBeNull();
+  });
+
   it('rejects a malformed domain record', () => {
     const payload = profilePayload();
     (payload.domains as Record<string, unknown>).traits = { state: 'known' };

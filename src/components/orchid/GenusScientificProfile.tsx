@@ -212,7 +212,7 @@ const GenusScientificProfile: React.FC<{ genus: string }> = ({ genus }) => {
   const { profile } = result;
   const domains = Object.entries(profile.domains);
   const documentedDomains = domains.filter(([, d]) => d.state === 'known').length;
-  const elevation = elevationText(profile);
+  const elevation = profile.habitat.state === 'known' ? elevationText(profile) : null;
   const synonymNote =
     profile.requestedGenus.toLowerCase() !== profile.acceptedGenus.toLowerCase()
       ? `Requested as ${profile.requestedGenus} — accepted name ${profile.acceptedGenus}`
@@ -285,12 +285,12 @@ const GenusScientificProfile: React.FC<{ genus: string }> = ({ genus }) => {
         <SummaryStat
           label="Approved photographs"
           value={
-            profile.media.state === 'known' && profile.media.returnedCount !== null
+            profile.media.state === 'known' && profile.media.status === 'ok' && profile.media.returnedCount !== null
               ? profile.media.returnedCount.toLocaleString()
               : '—'
           }
           hint={
-            profile.media.status === 'ok'
+            profile.media.state === 'known' && profile.media.status === 'ok'
               ? 'one per species, licensed'
               : EVIDENCE_BADGE[profile.media.state].label
           }
@@ -382,8 +382,8 @@ const GenusScientificProfile: React.FC<{ genus: string }> = ({ genus }) => {
                 <EvidenceBadge state={profile.habitat.state} />
               </div>
               <div className="mt-3 space-y-1.5 text-[13px] leading-relaxed text-[#d8e0c8]">
-                {profile.habitat.climateTag && <div>Climate · {profile.habitat.climateTag}</div>}
-                {profile.habitat.collectionTag && (
+                {profile.habitat.state === 'known' && profile.habitat.climateTag && <div>Climate · {profile.habitat.climateTag}</div>}
+                {profile.habitat.state === 'known' && profile.habitat.collectionTag && (
                   <div>Collection · {profile.habitat.collectionTag}</div>
                 )}
                 {elevation && <div>Elevation · {elevation}</div>}
@@ -393,7 +393,7 @@ const GenusScientificProfile: React.FC<{ genus: string }> = ({ genus }) => {
                     evidence about where the genus grows.
                   </div>
                 )}
-                {profile.habitat.source && (
+                {profile.habitat.state === 'known' && profile.habitat.source && (
                   <div className="font-mono text-[10px] tracking-[0.06em] text-[#8d9480]">
                     Source · {profile.habitat.source}
                   </div>
@@ -413,10 +413,13 @@ const GenusScientificProfile: React.FC<{ genus: string }> = ({ genus }) => {
                 {profile.knowledgeGraph.state === 'known' &&
                 profile.knowledgeGraph.nodeCount !== null ? (
                   <div>
-                    {profile.knowledgeGraph.nodeCount.toLocaleString()} nodes ·{' '}
-                    {(profile.knowledgeGraph.edgeCount ?? 0).toLocaleString()} relationships linked
-                    to this genus in the Continuum graph.
+                    {`${profile.knowledgeGraph.nodeCount.toLocaleString()} nodes`}
+                    {profile.knowledgeGraph.edgeCount !== null
+                      ? ` · ${profile.knowledgeGraph.edgeCount.toLocaleString()} relationships linked to this genus in the Continuum graph.`
+                      : '; relationship count was not supplied.'}
                   </div>
+                ) : profile.knowledgeGraph.state === 'known' ? (
+                  <div>Graph counts were not supplied; no graph count claim is made.</div>
                 ) : profile.knowledgeGraph.state === 'unknown' ? (
                   <div className="text-[#cfc8b8]/70">
                     The graph answered but holds nothing linked to this genus yet — a gap in our
@@ -458,9 +461,11 @@ const GenusScientificProfile: React.FC<{ genus: string }> = ({ genus }) => {
           <div className="mt-4 flex items-start gap-2 text-[12px] leading-relaxed text-[#cfc8b8]/75">
             <Camera className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#c9a24a]" />
             <span>
-              {profile.media.status === 'ok'
-                ? `${(profile.media.returnedCount ?? 0).toLocaleString()} approved, licensed photographs are linked to this genus — at most one per species, each attributed to its own taxon.`
-                : profile.media.status === 'no_approved_media'
+              {profile.media.state === 'known' && profile.media.status === 'ok' && profile.media.returnedCount !== null
+                ? `${profile.media.returnedCount.toLocaleString()} approved, licensed photographs are linked to this genus — at most one per species, each attributed to its own taxon.`
+                : profile.media.state === 'known' && profile.media.status === 'ok'
+                  ? 'The approved photograph count was not supplied; no photograph count is claimed.'
+                : profile.media.state === 'unknown' && profile.media.status === 'no_approved_media'
                   ? 'No approved photographs are linked to this genus yet. No substitute image is shown in their place.'
                   : 'The media service did not answer; no photograph claim is made.'}
             </span>

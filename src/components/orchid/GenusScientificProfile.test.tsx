@@ -155,6 +155,45 @@ describe('GenusScientificProfile exhibit', () => {
     expect(container.textContent).toContain(state === 'unknown' ? 'Not yet linked' : 'Unavailable');
   });
 
+  it.each(['unknown', 'unavailable'] as const)('withholds habitat evidence values when %s', async (state) => {
+    const profile = profileFixture();
+    profile.habitat = { state, climateTag: 'unestablished-climate', collectionTag: 'unestablished-collection',
+      minElevationM: 4242, maxElevationM: 8989, source: 'unestablished-habitat-source' };
+    mocks.fetchFeaturedGenusProfile.mockResolvedValue({ status: 'ok', profile });
+    await render('Cattleya');
+    act(() => { container.querySelector('[data-testid="genus-scientific-profile-toggle"]')!
+      .dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+    for (const value of ['unestablished-climate', 'unestablished-collection', '4,242', '8,989', 'unestablished-habitat-source']) {
+      expect(container.textContent).not.toContain(value);
+    }
+    expect(container.textContent).toContain(state === 'unknown' ? 'Not yet linked' : 'Unavailable');
+  });
+
+  it.each(['unknown', 'unavailable'] as const)('does not call photographs approved or licensed when media is %s', async (state) => {
+    const profile = profileFixture();
+    profile.media = { state, status: 'ok', returnedCount: 98765 };
+    mocks.fetchFeaturedGenusProfile.mockResolvedValue({ status: 'ok', profile });
+    await render('Cattleya');
+    act(() => { container.querySelector('[data-testid="genus-scientific-profile-toggle"]')!
+      .dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+    expect(container.textContent).not.toContain('98,765');
+    expect(container.textContent).not.toContain('one per species, licensed');
+    expect(container.textContent).not.toContain('approved, licensed photographs are linked');
+  });
+
+  it('does not turn missing graph and media counts into zero', async () => {
+    const profile = profileFixture();
+    profile.knowledgeGraph.edgeCount = null;
+    profile.media.returnedCount = null;
+    mocks.fetchFeaturedGenusProfile.mockResolvedValue({ status: 'ok', profile });
+    await render('Cattleya');
+    act(() => { container.querySelector('[data-testid="genus-scientific-profile-toggle"]')!
+      .dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+    expect(container.textContent).not.toContain('0 relationships linked');
+    expect(container.textContent).not.toContain('0 approved, licensed photographs');
+    expect(container.textContent).toContain('count was not supplied');
+  });
+
   it('keeps research details collapsed until the toggle is pressed', async () => {
     mocks.fetchFeaturedGenusProfile.mockResolvedValue({ status: 'ok', profile: profileFixture() });
     await render('Cattleya');

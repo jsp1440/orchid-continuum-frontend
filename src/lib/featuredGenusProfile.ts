@@ -165,7 +165,8 @@ export function normalizeFeaturedGenusProfile(payload: unknown): FeaturedGenusPr
   const taxonomyState = evidenceState(taxonomy.state);
   const recordedSpeciesCount = nonNegativeNumber(taxonomy.recorded_species_count);
   const representativeNames = stringList(taxonomy.representative_names);
-  if (!taxonomyState || recordedSpeciesCount === undefined || !representativeNames) return null;
+  const recordedSpeciesCountScope = optionalString(taxonomy.recorded_species_count_scope);
+  if (!taxonomyState || recordedSpeciesCount === undefined || !representativeNames || recordedSpeciesCountScope === undefined) return null;
 
   const mediaState = evidenceState(media.state);
   const mediaStatus = media.status;
@@ -209,7 +210,9 @@ export function normalizeFeaturedGenusProfile(payload: unknown): FeaturedGenusPr
   }
 
   const gaps = stringList(payload.gaps);
-  if (!gaps) return null;
+  if (!gaps || gaps.some((domain) => domains[domain]?.state !== 'unknown')) return null;
+  const notes = payload.notes == null ? [] : stringList(payload.notes);
+  if (!notes) return null;
 
   if (!isRecord(payload.provenance)) return null;
   const provenance: Record<string, string> = {};
@@ -225,7 +228,7 @@ export function normalizeFeaturedGenusProfile(payload: unknown): FeaturedGenusPr
     taxonomy: {
       state: taxonomyState,
       recordedSpeciesCount,
-      recordedSpeciesCountScope: optionalString(taxonomy.recorded_species_count_scope) ?? null,
+      recordedSpeciesCountScope,
       representativeNames,
     },
     media: { state: mediaState, status: mediaStatus, returnedCount },
@@ -241,7 +244,7 @@ export function normalizeFeaturedGenusProfile(payload: unknown): FeaturedGenusPr
     domains,
     gaps,
     provenance,
-    notes: stringList(payload.notes) ?? [],
+    notes,
   };
 }
 
