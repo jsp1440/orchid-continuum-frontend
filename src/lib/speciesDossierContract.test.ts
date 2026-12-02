@@ -170,6 +170,24 @@ describe('parseSpeciesDossierEnvelope', () => {
     }
   });
 
+  it.each(['summary', 'unavailable_reason'])('rejects malformed section %s without dropping content', (field) => {
+    for (const bad of [{ text: 'malformed' }, ['partial text'], 42, true]) {
+      const payload = backendEnvelope({ ecology: section({ [field]: bad }) });
+      expect(parseSpeciesDossierEnvelope(payload)).toBeNull();
+    }
+  });
+
+  it.each(['source_id', 'source_name', 'license', 'attribution', 'source_url'])(
+    'rejects malformed rendered receipt %s without dropping the receipt',
+    (field) => {
+      const valid = (backendEnvelope().nomenclature as { receipts: Record<string, unknown>[] }).receipts[0];
+      for (const bad of [{ text: 'malformed' }, ['partial text'], 42, true]) {
+        const payload = backendEnvelope({ ecology: section({ receipts: [{ ...valid, [field]: bad }] }) });
+        expect(parseSpeciesDossierEnvelope(payload)).toBeNull();
+      }
+    },
+  );
+
   it('rejects partner_references that the page could not read', () => {
     expect(parseSpeciesDossierEnvelope(backendEnvelope({ partner_references: null }))).toBeNull();
     expect(parseSpeciesDossierEnvelope(backendEnvelope({ partner_references: [null] }))).toBeNull();

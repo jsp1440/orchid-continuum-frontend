@@ -267,13 +267,28 @@ function isRecordArray(value: unknown): boolean {
   return Array.isArray(value) && value.every(isRecord);
 }
 
+// Check text at the network boundary, before React reads it. Missing/null text
+// retains the existing empty-state behavior; malformed supplied content refuses
+// the entire dossier rather than hiding part of its evidence or provenance.
+function isOptionalText(value: unknown): boolean {
+  return value == null || typeof value === 'string';
+}
+
+function isRenderedReceipt(value: unknown): boolean {
+  return isRecord(value) &&
+    ['source_id', 'source_name', 'license', 'attribution', 'source_url']
+      .every((key) => isOptionalText(value[key]));
+}
+
 function isDossierSection(value: unknown): boolean {
   return (
     isRecord(value) &&
     typeof value.state === 'string' &&
     EVIDENCE_STATES.includes(value.state) &&
+    isOptionalText(value.summary) &&
+    isOptionalText(value.unavailable_reason) &&
     isRecordArray(value.items) &&
-    isRecordArray(value.receipts)
+    Array.isArray(value.receipts) && value.receipts.every(isRenderedReceipt)
   );
 }
 
