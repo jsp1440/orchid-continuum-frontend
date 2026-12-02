@@ -14,8 +14,8 @@ describe('homepage public error boundary', () => {
   });
 
   it('fails closed with an honest unavailable state', () => {
-    expect(source).toContain('Continuum section unavailable');
-    expect(source).toContain('No scientific fallback content has been substituted.');
+    expect(source).toContain('role="status"');
+    expect(source).toContain('{this.props.name} could not be displayed.');
     expect(source).toContain('console.error(`[Orchid Continuum] ${this.props.name} failed`, error)');
   });
 });
