@@ -85,3 +85,25 @@ describe('evidence manifest 1.1.0', () => {
     expect(readEvidenceManifest(m)).toBeNull();
   });
 });
+
+describe.each(['1.0.0', '1.1.0'])('citation completeness for manifest %s', (version) => {
+  const withCitations = (citations: unknown[]) => {
+    const value = manifest();
+    value.contract_version = version;
+    if (version === '1.1.0') value.sections.forEach(section => { section.state_qualifier = null; });
+    const literature = value.sections.find(section => section.section === 'literature')!;
+    literature.sources = [{ ...group, citations }];
+    return value;
+  };
+
+  it.each([null, 42, { text: 'second citation' }, ['second citation']])('rejects the entire manifest when a citation is malformed: %j', (malformed) => {
+    expect(readEvidenceManifest(withCitations(['valid citation', malformed]))).toBeNull();
+  });
+
+  it('preserves every citation in a valid manifest', () => {
+    const decoded = readEvidenceManifest(withCitations(['first citation', 'second citation']));
+    expect(decoded?.sections.find(section => section.section === 'literature')).toMatchObject({
+      kind: 'present', sources: [{ citations: ['first citation', 'second citation'] }],
+    });
+  });
+});

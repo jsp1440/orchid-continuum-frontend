@@ -49,17 +49,17 @@ function readSources(value: unknown, modern: boolean): EvidenceManifestSource[] 
   for (const entry of value) {
     const source = record(entry);
     if (!source || typeof source.kind !== 'string' || !source.kind || typeof source.origin !== 'string' || !source.origin ||
-        !count(source.record_count) || source.record_count < 1 || !Array.isArray(source.citations)) return null;
+        !count(source.record_count) || source.record_count < 1 || !Array.isArray(source.citations) ||
+        !source.citations.every(citation => typeof citation === 'string')) return null;
     if (modern && (!Array.isArray(source.record_ids) || source.record_ids.length < 1 ||
         !source.record_ids.every(id => typeof id === 'string' && id.length > 0) ||
         !(source.relation === null || typeof source.relation === 'string') ||
-        !(source.review_state === null || typeof source.review_state === 'string') ||
-        !source.citations.every(c => typeof c === 'string'))) return null;
+        !(source.review_state === null || typeof source.review_state === 'string'))) return null;
     out.push({
       ...(modern ? { recordIds: source.record_ids as string[], relation: source.relation as string | null } : {}),
       kind: source.kind, origin: source.origin, recordCount: source.record_count,
       reviewState: typeof source.review_state === 'string' ? source.review_state : null,
-      citations: source.citations.filter((citation): citation is string => typeof citation === 'string'),
+      citations: source.citations.slice() as string[],
     });
   }
   return out;
