@@ -97,4 +97,3 @@ export function parsePaperBotanicaGlb(buffer: ArrayBuffer): GlbModel {
     }),
   };
 }
-
