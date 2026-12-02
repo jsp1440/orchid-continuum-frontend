@@ -138,6 +138,23 @@ describe('GenusScientificProfile exhibit', () => {
     },
   );
 
+  it.each(['unknown', 'unavailable'] as const)('withholds taxonomy counts and names when %s', async (state) => {
+    const profile = profileFixture();
+    profile.taxonomy.state = state;
+    profile.taxonomy.recordedSpeciesCount = 98765;
+    profile.taxonomy.representativeNames = ['Unestablished name'];
+    mocks.fetchFeaturedGenusProfile.mockResolvedValue({ status: 'ok', profile });
+    await render('Cattleya');
+    expect(container.textContent).not.toContain('98,765');
+    act(() => {
+      container.querySelector('[data-testid="genus-scientific-profile-toggle"]')!
+        .dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    expect(container.textContent).not.toContain('98,765');
+    expect(container.textContent).not.toContain('Unestablished name');
+    expect(container.textContent).toContain(state === 'unknown' ? 'Not yet linked' : 'Unavailable');
+  });
+
   it('keeps research details collapsed until the toggle is pressed', async () => {
     mocks.fetchFeaturedGenusProfile.mockResolvedValue({ status: 'ok', profile: profileFixture() });
     await render('Cattleya');

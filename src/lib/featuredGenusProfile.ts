@@ -147,6 +147,12 @@ export function normalizeFeaturedGenusProfile(payload: unknown): FeaturedGenusPr
   const acceptedGenus = optionalString(payload.accepted_genus);
   const requestedGenus = optionalString(payload.requested_genus);
   if (!acceptedGenus || !requestedGenus) return null;
+  try {
+    normalizeFeaturedTaxonGenus(acceptedGenus);
+    normalizeFeaturedTaxonGenus(requestedGenus);
+  } catch {
+    return null;
+  }
 
   const taxonomy = payload.taxonomy;
   const media = payload.media;
@@ -205,11 +211,11 @@ export function normalizeFeaturedGenusProfile(payload: unknown): FeaturedGenusPr
   const gaps = stringList(payload.gaps);
   if (!gaps) return null;
 
+  if (!isRecord(payload.provenance)) return null;
   const provenance: Record<string, string> = {};
-  if (isRecord(payload.provenance)) {
-    for (const [key, value] of Object.entries(payload.provenance)) {
-      if (typeof value === 'string') provenance[key] = value;
-    }
+  for (const [key, value] of Object.entries(payload.provenance)) {
+    if (typeof value !== 'string') return null;
+    provenance[key] = value;
   }
 
   return {
@@ -247,6 +253,9 @@ export async function fetchFeaturedGenusProfile(
 ): Promise<FeaturedGenusProfileResult> {
   const requested = normalizeFeaturedTaxonGenus(genus);
 
+  if (signal?.aborted) {
+    throw signal.reason ?? new DOMException('The operation was aborted.', 'AbortError');
+  }
   const controller = new AbortController();
   const abortFromCaller = () => controller.abort();
   signal?.addEventListener('abort', abortFromCaller, { once: true });
@@ -264,7 +273,10 @@ export async function fetchFeaturedGenusProfile(
       return { status: 'invalid_genus' };
     }
     const profile = normalizeFeaturedGenusProfile(payload);
-    return profile ? { status: 'ok', profile } : { status: 'unavailable' };
+    if (!profile || normalizeFeaturedTaxonGenus(profile.requestedGenus) !== requested) {
+      return { status: 'unavailable' };
+    }
+    return { status: 'ok', profile };
   } catch (error) {
     if (signal?.aborted) throw error;
     return { status: 'unavailable' };
@@ -323,6 +335,9 @@ export async function fetchFeaturedGenusSelection(
   signal?: AbortSignal,
   timeoutMs = 8_000,
 ): Promise<FeaturedGenusSelectionResult> {
+  if (signal?.aborted) {
+    throw signal.reason ?? new DOMException('The operation was aborted.', 'AbortError');
+  }
   const controller = new AbortController();
   const abortFromCaller = () => controller.abort();
   signal?.addEventListener('abort', abortFromCaller, { once: true });

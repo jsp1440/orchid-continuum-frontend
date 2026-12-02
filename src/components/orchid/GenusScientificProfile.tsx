@@ -259,12 +259,12 @@ const GenusScientificProfile: React.FC<{ genus: string }> = ({ genus }) => {
         <SummaryStat
           label="Recorded species"
           value={
-            profile.taxonomy.recordedSpeciesCount !== null
+            profile.taxonomy.state === 'known' && profile.taxonomy.recordedSpeciesCount !== null
               ? profile.taxonomy.recordedSpeciesCount.toLocaleString()
               : '—'
           }
           hint={
-            profile.taxonomy.recordedSpeciesCount !== null
+            profile.taxonomy.state === 'known' && profile.taxonomy.recordedSpeciesCount !== null
               ? profile.taxonomy.recordedSpeciesCountScope ?? 'accepted records'
               : EVIDENCE_BADGE[profile.taxonomy.state].label
           }
@@ -348,7 +348,7 @@ const GenusScientificProfile: React.FC<{ genus: string }> = ({ genus }) => {
                 </span>
                 <EvidenceBadge state={profile.taxonomy.state} />
               </div>
-              {profile.taxonomy.recordedSpeciesCount !== null && (
+              {profile.taxonomy.state === 'known' && profile.taxonomy.recordedSpeciesCount !== null && (
                 <div className="mt-3 text-[13px] leading-relaxed text-[#d8e0c8]">
                   {profile.taxonomy.recordedSpeciesCount.toLocaleString()} recorded species
                   {profile.taxonomy.recordedSpeciesCountScope
@@ -357,7 +357,7 @@ const GenusScientificProfile: React.FC<{ genus: string }> = ({ genus }) => {
                   .
                 </div>
               )}
-              {profile.taxonomy.representativeNames.length > 0 && (
+              {profile.taxonomy.state === 'known' && profile.taxonomy.representativeNames.length > 0 && (
                 <details className="mt-3">
                   <summary className="cursor-pointer font-mono text-[9px] tracking-[0.18em] uppercase text-[#c9a24a] hover:text-[#d8b35a]">
                     Representative names ({profile.taxonomy.representativeNames.length})

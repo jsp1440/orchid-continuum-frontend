@@ -121,6 +121,16 @@ describe('normalizeFeaturedGenusProfile', () => {
     expect(normalizeFeaturedGenusProfile(payload)).toBeNull();
   });
 
+  it.each(['accepted_genus', 'requested_genus'])('rejects a noncanonical %s before navigation', (key) => {
+    expect(normalizeFeaturedGenusProfile(profilePayload({ [key]: 'not a genus' }))).toBeNull();
+  });
+
+  it('rejects malformed provenance without dropping any source entry', () => {
+    for (const bad of [{ taxonomy: 'source', media: { text: 'bad' } }, null, ['source']]) {
+      expect(normalizeFeaturedGenusProfile(profilePayload({ provenance: bad }))).toBeNull();
+    }
+  });
+
   it('rejects a malformed domain record', () => {
     const payload = profilePayload();
     (payload.domains as Record<string, unknown>).traits = { state: 'known' };
@@ -177,6 +187,20 @@ describe('fetchFeaturedGenusProfile', () => {
     expect(url).toContain('/api/featured-genus/v1/profile/Cattleya');
   });
 
+  it('refuses a response that belongs to another requested genus', async () => {
+    fetchMock.mockResolvedValue({ ok: true, json: async () => profilePayload({
+      requested_genus: 'Dendrobium', accepted_genus: 'Dendrobium',
+    }) });
+    expect(await fetchFeaturedGenusProfile('Cattleya')).toEqual({ status: 'unavailable' });
+  });
+
+  it('retains a genuine synonym resolution bound to the request', async () => {
+    fetchMock.mockResolvedValue({ ok: true, json: async () => profilePayload({ requested_genus: 'Broughtonia' }) });
+    const result = await fetchFeaturedGenusProfile('Broughtonia');
+    expect(result.status).toBe('ok');
+    if (result.status === 'ok') expect(result.profile.acceptedGenus).toBe('Cattleya');
+  });
+
   it('maps a non-OK HTTP response to unavailable', async () => {
     fetchMock.mockResolvedValue({ ok: false, status: 500, json: async () => ({}) });
     expect((await fetchFeaturedGenusProfile('Cattleya')).status).toBe('unavailable');
@@ -207,6 +231,14 @@ describe('fetchFeaturedGenusProfile', () => {
     await expect(fetchFeaturedGenusProfile('Cattleya', controller.signal)).rejects.toThrow(/abort/i);
   });
 
+  it('does not start a profile request when the caller is already cancelled', async () => {
+    const controller = new AbortController();
+    controller.abort();
+    fetchMock.mockResolvedValue({ ok: true, json: async () => profilePayload() });
+    await expect(fetchFeaturedGenusProfile('Cattleya', controller.signal)).rejects.toThrow();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('rejects a non-canonical genus before any request is made', async () => {
     await expect(fetchFeaturedGenusProfile('not a genus')).rejects.toThrow();
     expect(fetchMock).not.toHaveBeenCalled();
@@ -223,6 +255,14 @@ describe('fetchFeaturedGenusSelection', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     fetchMock.mockReset();
+  });
+
+  it('does not start a selection request when the caller is already cancelled', async () => {
+    const controller = new AbortController();
+    controller.abort();
+    fetchMock.mockResolvedValue({ ok: true, json: async () => selectionPayload() });
+    await expect(fetchFeaturedGenusSelection(controller.signal)).rejects.toThrow();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('returns the normalized selection for an on-contract response', async () => {
