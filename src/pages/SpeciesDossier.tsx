@@ -850,4 +850,3 @@ function DossierSectionBlock({
 }
 
 export default SpeciesDossier;
-

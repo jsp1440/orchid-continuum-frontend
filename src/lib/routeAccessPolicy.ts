@@ -116,4 +116,3 @@ export const ROUTE_ACCESS_POLICY = new Map<string, RouteAccessKind>([
     (path) => [path, 'component-authorized'] as const,
   ),
 ]);
-
