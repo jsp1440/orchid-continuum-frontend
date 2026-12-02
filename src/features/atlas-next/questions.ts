@@ -179,7 +179,7 @@ export const QUESTIONS: Record<QuestionId, ThematicQuestion> = {
     calyxContribution: [],
     implemented: false,
     blockedBy:
-      'Per-record elevation is patchy and there is no terrain surface to read it against. Needs a DEM (Slice 3).',
+      'Comparing elevations requires occurrence elevations and a terrain layer at a compatible resolution. This map has no terrain layer.',
   },
 
   'what-habitat': {
@@ -195,7 +195,7 @@ export const QUESTIONS: Record<QuestionId, ThematicQuestion> = {
     calyxContribution: [],
     implemented: false,
     blockedBy:
-      'Habitat is free text with no controlled vocabulary, and biome is populated on no records at all. Aggregating either would invent a classification.',
+      'The map needs comparable habitat classifications before it can group these records by habitat.',
   },
 
   'where-pollinator-documented': {
@@ -211,7 +211,7 @@ export const QUESTIONS: Record<QuestionId, ThematicQuestion> = {
     calyxContribution: [],
     implemented: false,
     blockedBy:
-      'Pollinator records are sparse and carry no per-record provenance, so a map of them would not show where the evidence is — only where somebody typed something.',
+      'Mapping a pollinator requires a cited observation of the interaction at a publicly shareable location. This view maps orchid occurrences.',
   },
 
   'where-fungal-partner-documented': {
@@ -227,7 +227,7 @@ export const QUESTIONS: Record<QuestionId, ThematicQuestion> = {
     calyxContribution: [],
     implemented: false,
     blockedBy:
-      'Fifteen species carry a literature-backed partner. That is real evidence and far too little coverage to draw as a distribution; the gap view carries it instead.',
+      'The map needs a cited fungal association linked to its own publicly shareable observation location.',
   },
 
   'where-relationships-overlap': {
@@ -246,7 +246,7 @@ export const QUESTIONS: Record<QuestionId, ThematicQuestion> = {
     calyxContribution: [],
     implemented: false,
     blockedBy:
-      'Two ranges crossing is co-occurrence. Drawing it before the interface can make that unmistakable would manufacture an ecological claim out of a map operation.',
+      'Comparing relationships requires documented interaction sites for both partners. Overlapping orchid ranges alone cannot establish an interaction.',
   },
 
   'when-does-it-flower': {
@@ -262,7 +262,7 @@ export const QUESTIONS: Record<QuestionId, ThematicQuestion> = {
     calyxContribution: [],
     implemented: false,
     blockedBy:
-      'The store holds a collection year, not an event date. A year cannot tell you a month, and a collection date is not a flowering observation.',
+      'Flowering season requires a dated flowering observation. An occurrence year alone cannot establish the flowering month.',
   },
 
   'what-has-changed-through-time': {
@@ -279,7 +279,7 @@ export const QUESTIONS: Record<QuestionId, ThematicQuestion> = {
     implemented: false,
     // Deliberately withheld rather than merely unbuilt.
     blockedBy:
-      'Collection years measure collecting effort, not orchids. A decline in records between decades is a fact about botanists. Presenting it as change on the ground would be the single most misleading thing this Atlas could do.',
+      'Estimating population change requires comparable sampling effort across periods. The map shows records by collection year.',
   },
 
   'what-conservation-evidence': {
@@ -298,7 +298,7 @@ export const QUESTIONS: Record<QuestionId, ThematicQuestion> = {
     calyxContribution: [],
     implemented: false,
     blockedBy:
-      'Assessments reach an occurrence only by name match, and no protected-area dataset is contracted. Both are Slice 3 or later.',
+      'Interpreting local protection requires linked assessments and protected-area boundaries. This map has no protected-area layer.',
   },
 
   'what-environmental-conditions': {
@@ -313,7 +313,7 @@ export const QUESTIONS: Record<QuestionId, ThematicQuestion> = {
     provenance: 'external-dataset',
     calyxContribution: [],
     implemented: false,
-    blockedBy: 'No environmental raster is contracted, and anything derived from one is modelled, not observed.',
+    blockedBy: 'Comparing conditions across the range requires a climate layer at a compatible scale. This map has no climate layer.',
   },
 
   'what-separated-populations-share': {
@@ -331,7 +331,7 @@ export const QUESTIONS: Record<QuestionId, ThematicQuestion> = {
     provenance: 'external-dataset',
     calyxContribution: [],
     implemented: false,
-    blockedBy: 'Depends on the environmental layers above, and on saying "similar" without implying "therefore".',
+    blockedBy: 'Comparing separated populations requires comparable elevation and climate data for each population.',
   },
 };
 
