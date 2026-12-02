@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion';
 import { useDailyGenus } from '@/lib/dailyGenusContext';
 import { binomialOf } from '@/lib/fungalPartner';
-import { isInaturalistPhotographUrl, publicGenusMediaItems } from '@/lib/genusMediaResolver';
+import { homepageHeroMedia, isHeroBinomial } from '@/lib/genusMediaResolver';
 
 /**
  * HeroOrchid — HOMEPAGE-SLICE-1.
@@ -25,11 +25,6 @@ interface Props {
   onSpeciesResolved?: (scientificName: string | null) => void;
 }
 
-function isBinomial(scientificName: string): boolean {
-  const parts = scientificName.trim().split(/\s+/);
-  return parts.length >= 2 && /^[a-z-]+$/.test(parts[1]);
-}
-
 function photographerCredit(attribution: string | null): string | null {
   return typeof attribution === 'string' ? attribution.trim() || null : null;
 }
@@ -43,17 +38,7 @@ const HeroPhotographs: React.FC<Props> = ({ onSpeciesResolved }) => {
   const { genus, continuum, continuumStatus } = useDailyGenus();
   const media = continuum?.media ?? null;
 
-  // A URL alone is not sufficient evidence for public publication. All mounted
-  // homepage media surfaces share this same source+license boundary.
-  const eligible = useMemo(() => publicGenusMediaItems(media?.items ?? [])
-    // The NYBG herbarium host carries preserved specimens in the current feed.
-    // Prefer credited photographs, then species names and observation sources.
-    .filter((item) => new URL(item.image_url).hostname !== 'sweetgum.nybg.org')
-    .sort((a, b) =>
-      Number(Boolean(photographerCredit(b.attribution))) - Number(Boolean(photographerCredit(a.attribution)))
-      || Number(isBinomial(b.scientific_name)) - Number(isBinomial(a.scientific_name))
-      || Number(isInaturalistPhotographUrl(b.image_url)) - Number(isInaturalistPhotographUrl(a.image_url)),
-    ), [media]);
+  const eligible = useMemo(() => homepageHeroMedia(media?.items ?? [], genus), [media, genus]);
   const [failed, setFailed] = useState<Set<string>>(() => new Set());
   const [selectedUrl, setSelectedUrl] = useState<string | null>(null);
   const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
@@ -69,7 +54,7 @@ const HeroPhotographs: React.FC<Props> = ({ onSpeciesResolved }) => {
   };
 
   useEffect(() => {
-    onSpeciesResolved?.(chosen && loadedUrl === chosen.image_url && isBinomial(chosen.scientific_name)
+    onSpeciesResolved?.(chosen && loadedUrl === chosen.image_url && isHeroBinomial(chosen.scientific_name)
       ? chosen.scientific_name : null);
   }, [chosen, loadedUrl, onSpeciesResolved]);
 
@@ -107,23 +92,21 @@ const HeroPhotographs: React.FC<Props> = ({ onSpeciesResolved }) => {
       }
     : null;
 
-  const binomial = photo ? binomialOf(photo.scientificName) : genus;
-  const authority = photo ? photo.scientificName.replace(binomial, '').trim() : '';
-  const licenseUrl = photo?.license.trim().match(/^https?:\/\/creativecommons\.org\/(?:licenses|publicdomain)\/[a-z-]+\/\d+(?:\.\d+)*\/?$/i)?.[0]
+  if (!photo) {
+    if (!eligible.length || continuumStatus !== 'ready') return null;
+    return <p role="status" className="px-6 py-3 text-sm text-[#f6f3ec]">The featured photographs could not be loaded.</p>;
+  }
+  const binomial = binomialOf(photo.scientificName);
+  const authority = photo.scientificName.replace(binomial, '').trim();
+  const licenseUrl = photo.license.trim().match(/^https?:\/\/creativecommons\.org\/(?:licenses|publicdomain)\/[a-z-]+\/\d+(?:\.\d+)*\/?$/i)?.[0]
     .replace(/^http:/i, 'https:');
-  const state = continuumStatus === 'loading'
-    ? 'loading'
-    : continuumStatus === 'unavailable' || media?.status === 'service_error'
-      ? 'unavailable'
-      : 'no-media';
 
   return (
     <section
       className="relative isolate overflow-hidden bg-[#0e1611]"
       aria-label={`Featured orchid: ${binomial}`}
     >
-      <div className={photo ? "relative h-[62vh] min-h-[380px] md:h-[64vh] lg:h-[66vh]" : "relative min-h-[360px]"}>
-        {photo ? (
+      <div className="relative h-[62vh] min-h-[380px] md:h-[64vh] lg:h-[66vh]">
           <img
             key={photo.imageUrl}
             ref={imageRef}
@@ -135,18 +118,6 @@ const HeroPhotographs: React.FC<Props> = ({ onSpeciesResolved }) => {
             loading="eager"
             decoding="async"
           />
-        ) : (
-          <div className="flex min-h-[360px] w-full items-start justify-end px-6 pt-6 text-right">
-            <p className="max-w-xs text-[13px] leading-6 text-[#9aa596]">
-              {state === 'loading'
-                ? 'Finding today’s orchid…'
-                : state === 'no-media'
-                  ? eligible.length ? 'The approved photographs could not be loaded. Please try again later.' : `No approved, fully attributed photograph is available for ${genus} yet.`
-                  : 'The canonical featured-taxon record could not be reached just now.'}
-            </p>
-          </div>
-        )}
-
         <div
           className="pointer-events-none absolute inset-0"
           style={{
@@ -158,7 +129,7 @@ const HeroPhotographs: React.FC<Props> = ({ onSpeciesResolved }) => {
         <div className="absolute inset-x-0 bottom-0 px-6 pb-7 md:px-10 md:pb-9">
           <div className="mx-auto max-w-[1300px]">
             <p className="mb-3 text-xs uppercase tracking-[0.18em] text-[#d4b34a]">Featured genus · {genus}</p>
-            <h1
+            <h2
               className="max-w-[16ch] italic leading-[1.04] tracking-[-0.015em] text-[#f6f3ec]"
               style={{
                 fontFamily: '"Playfair Display","Cormorant Garamond",Georgia,serif',
@@ -172,17 +143,14 @@ const HeroPhotographs: React.FC<Props> = ({ onSpeciesResolved }) => {
                   {authority}
                 </span>
               )}
-            </h1>
+            </h2>
 
-            <p className="mt-3 max-w-[46ch] text-[15px] leading-7 text-[#ddd8cc] md:text-[16px]">
-              One orchid, followed through the evidence the Continuum actually holds.
-            </p>
 
             <a
-              href="#what-feeds-it"
+              href="#species-in-focus"
               className="mt-5 inline-flex min-h-[48px] items-center gap-2 rounded-full border border-[#e8e3d6]/25 px-5 text-[13px] tracking-[0.02em] text-[#f6f3ec] transition-colors hover:border-[#e8e3d6]/60 hover:bg-white/[0.06] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#d4b34a]"
             >
-              Follow this orchid ↓
+              Explore the featured genus ↓
             </a>
 
             {usable.length > 1 && (
@@ -193,7 +161,6 @@ const HeroPhotographs: React.FC<Props> = ({ onSpeciesResolved }) => {
                 <button type="button" className="min-h-11 rounded-full border border-white/30 px-4" onClick={() => setPaused(!paused)}>{paused ? 'Resume photographs' : reducedMotion ? 'Manual photographs' : 'Pause photographs'}</button>
               </div>
             )}
-            {photo && (
               <p className="mt-5 font-mono text-[10px] leading-5 tracking-[0.02em] text-[#9aa596]">
                 Source: {photo.sourceName}
                 {' · License: '}
@@ -205,7 +172,6 @@ const HeroPhotographs: React.FC<Props> = ({ onSpeciesResolved }) => {
                   ? `Photographer: ${photo.attribution}`
                   : 'Photographer not recorded in source metadata'}
               </p>
-            )}
           </div>
         </div>
       </div>
