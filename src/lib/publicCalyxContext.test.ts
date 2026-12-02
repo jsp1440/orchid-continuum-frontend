@@ -78,3 +78,62 @@ describe('Public Calyx page context', () => {
     expect(buildPublicCalyxPrompts(model)[3].question).toContain('sources support');
   });
 });
+
+describe('Public Calyx untrusted context boundaries', () => {
+  it('withholds a different genus and independently mismatched relationship subject', () => {
+    for (const data of [continuum({ genus: 'Vanilla' }), continuum({ relationships: { ...continuum().relationships!, genus: 'Vanilla' } })]) {
+      const model = buildPublicCalyxGuideModel({ genus: 'Cattleya', continuum: data, continuumStatus: 'ready' });
+      expect(model.relationships.every((item) => item.state === 'unavailable')).toBe(true);
+      expect(buildPublicCalyxPrompts(model)[0].question).not.toContain('documented');
+      if (data.genus === 'Vanilla') {
+        expect(model.provenance).toBe('not-available');
+        expect(model.evidence.state).toBe('unavailable');
+      }
+    }
+  });
+
+  it.each([undefined, null, {}, { hasData: 'true', count: 2 }, { hasData: true, count: -1 }, { hasData: true, count: Infinity }, { hasData: true, count: 1.5 }, { hasData: true, count: '2' }, { hasData: true, count: 0 }, { hasData: false, count: 2 }])('withholds malformed relationship %j without crashing', (value) => {
+    const data = continuum();
+    data.relationships = { ...data.relationships, pollinators: value } as unknown as FeaturedTaxonContinuum['relationships'];
+    const model = buildPublicCalyxGuideModel({ genus: 'Cattleya', continuum: data, continuumStatus: 'ready' });
+    expect(model.relationships[0]).toEqual({ id: 'pollinators', label: 'Pollinators', state: 'unavailable', count: null });
+  });
+
+  it.each([null, {}, [null], [{ domain: 'private locality canary', state: 'known', nodes: 1, edges: 1 }]])('does not echo malformed or unrecognized domains %j', (domains) => {
+    const data = continuum({ domains: domains as unknown as FeaturedTaxonContinuum['domains'] });
+    const model = buildPublicCalyxGuideModel({ genus: 'Cattleya', continuum: data, continuumStatus: 'ready' });
+    expect(model.evidence).toEqual({ knownDomains: [], gapDomains: [], state: 'unavailable' });
+    expect(JSON.stringify(model)).not.toContain('private locality canary');
+  });
+
+  it('uses case-compatible validated subjects and retains unknown counts', () => {
+    const model = buildPublicCalyxGuideModel({ genus: 'Cattleya', continuum: continuum({ genus: 'CATTLEYA' }), continuumStatus: 'ready' });
+    expect(model.relationships[2]).toEqual({ id: 'geography', label: 'Place', state: 'documented', count: null });
+    expect(model.provenance).toBe('canonical-continuum');
+  });
+
+  it.each(['Cattleya species', 'private locality', 'A'.repeat(121), '/calyx'])('refuses an invalid requested genus %s', (genus) => {
+    expect(() => buildPublicCalyxGuideModel({ genus, continuum: null, continuumStatus: 'ready' })).toThrow();
+  });
+});
+
+
+describe('Public Calyx canonical relationship states', () => {
+  it.each([
+    { genus: 'Vanilla' }, { isFallback: true }, { isFallback: 'false' }, { genus: null },
+  ])('refuses unbound or fallback relationships %j', (patch) => {
+    const data = continuum();
+    data.relationships = { ...data.relationships, ...patch } as unknown as FeaturedTaxonContinuum['relationships'];
+    const model = buildPublicCalyxGuideModel({ genus: 'Cattleya', continuum: data, continuumStatus: 'ready' });
+    expect(model.relationships.every((item) => item.state === 'unavailable')).toBe(true);
+  });
+
+  it('keeps explicit unavailable distinct from empty and available with unknown count', () => {
+    const data = continuum();
+    data.relationships!.pollinators = { status: 'unavailable', hasData: false, count: null, summary: '', items: [] };
+    data.relationships!.fungi = { status: 'empty', hasData: false, count: 0, summary: '', items: [] };
+    data.relationships!.geography = { status: 'available', hasData: true, count: null, summary: '', items: [] };
+    const model = buildPublicCalyxGuideModel({ genus: 'Cattleya', continuum: data, continuumStatus: 'ready' });
+    expect(model.relationships.map((item) => item.state)).toEqual(['unavailable', 'unknown', 'documented']);
+  });
+});

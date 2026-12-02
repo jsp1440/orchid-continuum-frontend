@@ -1,4 +1,4 @@
-import type { FeaturedTaxonContinuum } from '@/lib/featuredTaxonContinuum';
+import { normalizeFeaturedTaxonGenus, type FeaturedTaxonContinuum } from '@/lib/featuredTaxonContinuum';
 
 export type PublicCalyxContinuumStatus = 'loading' | 'ready' | 'unavailable';
 
@@ -59,30 +59,47 @@ const RELATIONSHIPS: ReadonlyArray<{
   { id: 'geography', label: 'Place', key: 'geography' },
 ];
 
-function boundedCount(value: unknown): number | null {
-  return typeof value === 'number' && Number.isFinite(value) && value >= 0
-    ? Math.floor(value)
-    : null;
+function record(value: unknown): Record<string, unknown> | null {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? value as Record<string, unknown> : null;
 }
 
-function relationshipState(
-  status: PublicCalyxContinuumStatus,
-  continuum: FeaturedTaxonContinuum | null,
-  key: 'pollinators' | 'fungi' | 'geography',
-): PublicCalyxRelationshipState {
-  if (status === 'loading') return 'loading';
-  if (status !== 'ready' || !continuum?.relationships) return 'unavailable';
-  return continuum.relationships[key].hasData ? 'documented' : 'unknown';
+function sameGenus(value: unknown, genus: string): boolean {
+  if (typeof value !== 'string') return false;
+  const candidate = value.trim();
+  try {
+    // Case is presentation only; both subjects must still pass the canonical bound.
+    return normalizeFeaturedTaxonGenus(candidate.charAt(0).toUpperCase() + candidate.slice(1))
+      .toLowerCase() === genus.toLowerCase();
+  } catch {
+    return false;
+  }
 }
 
-function relationshipCount(
+function validCount(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}
+
+function relationshipContext(
   status: PublicCalyxContinuumStatus,
-  continuum: FeaturedTaxonContinuum | null,
-  key: 'pollinators' | 'fungi' | 'geography',
-): number | null {
-  if (status !== 'ready' || !continuum?.relationships) return null;
-  const node = continuum.relationships[key];
-  return node.hasData ? boundedCount(node.count) : null;
+  relationships: Record<string, unknown> | null,
+  key: PublicCalyxRelationshipId,
+): Pick<PublicCalyxRelationshipContext, 'state' | 'count'> {
+  const unavailable = { state: 'unavailable', count: null } as const;
+  if (status === 'loading') return { state: 'loading', count: null };
+  if (status !== 'ready' || !relationships) return unavailable;
+  const node = record(relationships[key]);
+  if (!node || typeof node.hasData !== 'boolean') return unavailable;
+  if (node.status !== undefined && (typeof node.status !== 'string' || !['available', 'empty', 'unavailable'].includes(node.status))) return unavailable;
+  if (node.status === 'unavailable') return unavailable;
+  if (node.count !== null && !validCount(node.count)) return unavailable;
+  if (node.hasData) {
+    if (node.status === 'empty' || node.count === 0) return unavailable;
+    return { state: 'documented', count: node.count as number | null };
+  }
+  // An explicitly empty traversal is unknown biology, not biological absence.
+  if (node.status === 'available' || node.count !== 0) return unavailable;
+  return { state: 'unknown', count: null };
 }
 
 function evidenceState(
@@ -90,20 +107,21 @@ function evidenceState(
   continuum: FeaturedTaxonContinuum | null,
 ): PublicCalyxGuideModel['evidence'] {
   if (status === 'loading') return { knownDomains: [], gapDomains: [], state: 'loading' };
-  if (status !== 'ready' || !continuum) {
-    return { knownDomains: [], gapDomains: [], state: 'unavailable' };
+  const knownDomains: string[] = [];
+  const gapDomains: string[] = [];
+  if (status === 'ready' && Array.isArray(continuum?.domains)) {
+    for (const value of continuum.domains) {
+      const domain = record(value);
+      if (!domain || typeof domain.domain !== 'string' || !Object.prototype.hasOwnProperty.call(DOMAIN_LABELS, domain.domain)) continue;
+      if (!validCount(domain.nodes) || !validCount(domain.edges)) continue;
+      const known = domain.nodes > 0 || domain.edges > 0;
+      if (domain.state === 'known' && known) knownDomains.push(DOMAIN_LABELS[domain.domain]);
+      if (domain.state === 'unknown' && !known) gapDomains.push(DOMAIN_LABELS[domain.domain]);
+    }
   }
-
-  const knownDomains = continuum.domains
-    .filter((domain) => domain.state === 'known')
-    .map((domain) => DOMAIN_LABELS[domain.domain] ?? domain.domain);
-  const gapDomains = continuum.domains
-    .filter((domain) => domain.state === 'unknown')
-    .map((domain) => DOMAIN_LABELS[domain.domain] ?? domain.domain);
-
   return {
-    knownDomains,
-    gapDomains,
+    knownDomains: [...new Set(knownDomains)],
+    gapDomains: [...new Set(gapDomains)],
     state: knownDomains.length ? 'available' : gapDomains.length ? 'gaps' : 'unavailable',
   };
 }
@@ -121,12 +139,16 @@ export function buildPublicCalyxGuideModel(options: {
   continuum: FeaturedTaxonContinuum | null;
   continuumStatus: PublicCalyxContinuumStatus;
 }): PublicCalyxGuideModel {
-  const { genus, continuum, continuumStatus } = options;
+  const genus = normalizeFeaturedTaxonGenus(options.genus);
+  const continuumStatus = options.continuumStatus;
+  const continuum = sameGenus(options.continuum?.genus, genus) ? options.continuum : null;
+  const sourceRelationships = record(continuum?.relationships);
+  const boundRelationships = sourceRelationships && sameGenus(sourceRelationships.genus, genus)
+    && sourceRelationships.isFallback === false ? sourceRelationships : null;
   const relationships = RELATIONSHIPS.map(({ id, label, key }) => ({
     id,
     label,
-    state: relationshipState(continuumStatus, continuum, key),
-    count: relationshipCount(continuumStatus, continuum, key),
+    ...relationshipContext(continuumStatus, boundRelationships, key),
   }));
 
   return {

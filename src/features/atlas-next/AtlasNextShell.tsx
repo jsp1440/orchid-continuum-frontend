@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useAtlasFilters } from '@/contexts/AtlasFilterContext';
 import { atlasNextContinuumActions } from './researchHandoff';
 import { resolveAtlasNextIncomingGenus } from './incomingGenus';
+import { ATLAS_INFRASPECIFIC_PARAM, resolveAtlasNextIncomingSubject } from './incomingTaxon';
 import type { AtlasOccurrencePoint } from '@/lib/orchidContinuum';
 import AtlasGlobe, { type GlobeMark } from './AtlasGlobe';
 import OccurrenceCard from './OccurrenceCard';
@@ -23,20 +24,6 @@ import { mapboxConfig } from './mapboxConfig';
 import { buildInvestigation, type StepId } from './investigation';
 import RegionalMap, { type RegionalView } from './RegionalMap';
 import GuidePanel from './GuidePanel';
-
-/**
- * ATLAS-NEXT — the spatial reasoning shell.
- *
- * One question is implemented: WHERE DOES IT LIVE? Everything on screen serves
- * that question at whatever scale the viewer is standing at. The other modes
- * are listed, disabled, and each says what is blocking it — a mode that cannot
- * be answered honestly is better shown as an open question than as an empty
- * map.
- *
- * The prototype's control panel (continent dropdown, elevation slider, month
- * slider, dot toggle, auto-rotate toggle) is not reproduced. That is the GIS
- * dashboard shape: a pile of orthogonal switches with no question behind them.
- */
 
 const ACCESS: AtlasAccessLevel = 'public';
 
@@ -79,12 +66,36 @@ const zoomForScale = (level: ScaleLevel): number =>
 
 const AtlasNextShell: React.FC = () => {
   const { filters, setFilters } = useAtlasFilters();
+  const [searchParams] = useSearchParams();
+  const infraspecificParam = searchParams.get(ATLAS_INFRASPECIFIC_PARAM);
+  // The arriving taxon subject, resolved at its own rank. A species filter is
+  // named as the species; a genus-only filter is named as a genus-level
+  // fallback; a malformed or contradictory species filter is rejected and
+  // nothing is drawn rather than showing a widened or empty-looking view.
+  const subject = useMemo(
+    () =>
+      resolveAtlasNextIncomingSubject({
+        genera: filters.genera as string[] | undefined,
+        species: filters.species as string[] | undefined,
+        infraspecific: infraspecificParam,
+      }),
+    [filters.genera, filters.species, infraspecificParam],
+  );
+  const subjectRejected = subject.kind === 'rejected';
   const incomingGenus = useMemo(
-    () => resolveAtlasNextIncomingGenus(filters.genera as string[] | undefined),
-    [filters.genera],
+    () =>
+      subject.kind === 'species'
+        ? subject.genus
+        : subjectRejected
+          ? null
+          : resolveAtlasNextIncomingGenus(filters.genera as string[] | undefined),
+    [subject, subjectRejected, filters.genera],
   );
   const data = useAtlasData();
-  const points = useMemo(() => (data.kind === 'ready' ? data.points : []), [data]);
+  const points = useMemo(
+    () => (data.kind === 'ready' && !subjectRejected ? data.points : []),
+    [data, subjectRejected],
+  );
 
   const [scale, setScale] = useState<ScaleLevel>('earth');
   const [question, setQuestion] = useState<QuestionId>('where-it-lives');
@@ -147,20 +158,39 @@ const AtlasNextShell: React.FC = () => {
   const gapMode = question === 'what-is-not-known-here';
   const gapProfile = useMemo(() => profileOf(selection, ACCESS), [selection]);
 
-  const questionAvailability = useMemo(
-    () =>
-      Object.fromEntries(
-        QUESTION_ORDER.map((id) => [id, resolveAvailability(QUESTIONS[id], selection)]),
-      ) as Record<QuestionId, ReturnType<typeof resolveAvailability>>,
-    [selection],
-  );
-  const answerable = QUESTION_ORDER.filter(
-    (id) => questionAvailability[id].state === 'available',
-  ).length;
+  const { availableQuestions, questionsByReason } = useMemo(() => {
+    const available: QuestionId[] = [];
+    const byReason = new Map<string, QuestionId[]>();
+    for (const id of QUESTION_ORDER) {
+      const availability = resolveAvailability(QUESTIONS[id], selection);
+      if (availability.state === 'available') {
+        available.push(id);
+        continue;
+      }
+      let reason = availability.reason;
+      if (availability.state === 'no-evidence-in-view' && data.kind === 'loading') {
+        reason = 'The occurrence records are loading.';
+      } else if (availability.state === 'no-evidence-in-view' && data.kind === 'unavailable') {
+        reason = 'The occurrence records could not be loaded.';
+      }
+      const group = byReason.get(reason);
+      if (group) group.push(id);
+      else byReason.set(reason, [id]);
+    }
+    return { availableQuestions: available, questionsByReason: byReason };
+  }, [selection, data.kind]);
 
   const investigation = useMemo(
-    () => buildInvestigation(selection, genus ? `${genus} — all records` : 'All genera in the Atlas'),
-    [selection, genus],
+    () =>
+      buildInvestigation(
+        selection,
+        subject.kind === 'species'
+          ? `${subject.binomial} — all records`
+          : genus
+            ? `${genus} — all records`
+            : 'All genera in the Atlas',
+      ),
+    [selection, genus, subject],
   );
 
   const cells = useMemo(
@@ -193,7 +223,7 @@ const AtlasNextShell: React.FC = () => {
             ? MARK_SELECTED
             : gapMode
               ? base
-              : loc.policy.generalised
+              : loc.policy.generalised && loc.policy.reason !== 'public-precision'
                 ? MARK_PROTECTED
                 : MARK_COLOR,
         haloDeg: loc.policy.cellDeg,
@@ -311,9 +341,15 @@ const AtlasNextShell: React.FC = () => {
     setView(v);
   }, []);
 
+  // The downstream handoffs carry a genus only. Offering them while a species
+  // is the subject would silently widen it to every congener, so they are
+  // withheld for a species (and for a rejected) subject.
   const continuumActions = useMemo(
-    () => (genus ? atlasNextContinuumActions({ genus }) : []),
-    [genus],
+    () =>
+      genus && subject.kind !== 'species' && !subjectRejected
+        ? atlasNextContinuumActions({ genus })
+        : [],
+    [genus, subject.kind, subjectRejected],
   );
 
   const protectedCount = context.visible.protectedRecords;
@@ -354,6 +390,52 @@ const AtlasNextShell: React.FC = () => {
           >
             {QUESTIONS[question].question}
           </h1>
+          {subject.kind === 'species' && (
+            <p
+              data-testid="atlas-next-subject"
+              data-subject-rank="species"
+              className="mt-2 max-w-[46ch] text-[12px] leading-[1.5] text-[#a9e0c0]"
+            >
+              <span className="font-mono text-[9.5px] uppercase tracking-[0.16em]">
+                Species filter
+              </span>{' '}
+              · <span className="italic">{subject.binomial}</span>
+              {subject.qualifier && (
+                <span className="block text-[11.5px] text-[#d8b24c]">
+                  Arrived as <span className="italic">{subject.name}</span>. Occurrence records
+                  carry no infraspecific rank, so {subject.qualifier.label} cannot be isolated:
+                  every record of <span className="italic">{subject.binomial}</span> is shown.
+                </span>
+              )}
+            </p>
+          )}
+          {subject.kind === 'genus' && (
+            <p
+              data-testid="atlas-next-subject"
+              data-subject-rank="genus"
+              className="mt-2 max-w-[46ch] text-[12px] leading-[1.5] text-[#d8b24c]"
+            >
+              <span className="font-mono text-[9.5px] uppercase tracking-[0.16em]">
+                Genus-level fallback
+              </span>{' '}
+              · <span className="italic">{subject.genus}</span>. No species identity is in this
+              view, so every record of the genus is shown.
+            </p>
+          )}
+          {subjectRejected && (
+            <p
+              data-testid="atlas-next-subject"
+              data-subject-rank="rejected"
+              role="alert"
+              className="mt-2 max-w-[46ch] text-[12px] leading-[1.5] text-[#d87a4c]"
+            >
+              <span className="font-mono text-[9.5px] uppercase tracking-[0.16em]">
+                Taxon filter rejected
+              </span>{' '}
+              · The requested taxon is not a single well-formed canonical name, so no filter was
+              applied and nothing is drawn. This says nothing about where any orchid grows.
+            </p>
+          )}
           <p className="mt-1 max-w-[46ch] text-[12.5px] leading-[1.5] text-white/55">
             {gapMode
               ? 'Every mark is an occurrence record, coloured by how much is recorded about it — not by anything about the orchid.'
@@ -400,41 +482,45 @@ const AtlasNextShell: React.FC = () => {
       </nav>
 
       <div
-        className={`pointer-events-auto absolute bottom-24 left-4 right-4 z-20 md:bottom-6 md:left-24 md:right-auto md:max-w-[400px] ${
+        className={`pointer-events-auto absolute bottom-24 left-4 right-4 z-20 md:bottom-6 md:left-56 md:right-[292px] md:max-w-[400px] ${
           guideStep ? 'hidden' : ''
         }`}
       >
         <div className="overflow-hidden rounded-xl border border-white/10 bg-black/55 backdrop-blur-xl">
-          <div className="flex flex-wrap gap-1.5 p-2.5">
-            {QUESTION_ORDER.map((id) => {
-              const q = QUESTIONS[id];
-              const a = questionAvailability[id];
-              const usable = a.state === 'available';
-              const active = id === question;
-              return (
+          {availableQuestions.length > 0 && (
+            <div role="group" aria-label="Map questions" className="flex flex-wrap gap-1.5 p-2.5">
+              {availableQuestions.map((id) => (
                 <button
                   key={id}
                   type="button"
-                  disabled={!usable}
-                  onClick={() => usable && setQuestion(id)}
-                  title={usable ? q.question : a.reason}
-                  className={`min-h-[36px] rounded-full px-3 text-[11.5px] transition-colors ${
-                    active
+                  onClick={() => setQuestion(id)}
+                  aria-pressed={id === question}
+                  className={`min-h-[44px] rounded-full px-3 text-[11.5px] transition-colors focus-visible:outline focus-visible:outline-[#a9e0c0] ${
+                    id === question
                       ? 'bg-[#7fc49a]/18 text-[#a9e0c0]'
-                      : usable
-                        ? 'text-white/75 hover:bg-white/[0.07] hover:text-white'
-                        : 'cursor-not-allowed text-white/30 line-through decoration-white/20'
+                      : 'text-white/75 hover:bg-white/[0.07] hover:text-white'
                   }`}
                 >
-                  {q.question}
+                  {QUESTIONS[id].question}
                 </button>
-              );
-            })}
-          </div>
-          <p className="border-t border-white/10 px-3 py-2 text-[11px] leading-[1.5] text-white/40">
-            {answerable} of {QUESTION_ORDER.length} questions can be answered from what the graph
-            holds here. The rest say what is blocking them.
-          </p>
+              ))}
+            </div>
+          )}
+          {questionsByReason.size > 0 && (
+            <details className="border-t border-white/10 text-xs text-white/80">
+              <summary className="min-h-[44px] cursor-pointer px-3 py-3.5 focus-visible:outline focus-visible:outline-[#a9e0c0]">
+                Why are some questions unavailable?
+              </summary>
+              <dl tabIndex={0} aria-label="Question availability" className="max-h-[35dvh] space-y-3 overflow-y-auto overscroll-contain px-3 pb-3 focus-visible:outline focus-visible:outline-[#a9e0c0]">
+                {Array.from(questionsByReason, ([reason, ids]) => (
+                  <div key={reason}>
+                    {ids.map((id) => <dt key={id} className="font-medium">{QUESTIONS[id].question}</dt>)}
+                    <dd className="mt-1 leading-relaxed text-white/70">{reason}</dd>
+                  </div>
+                ))}
+              </dl>
+            </details>
+          )}
         </div>
       </div>
 
@@ -478,9 +564,13 @@ const AtlasNextShell: React.FC = () => {
                 value={genus ?? ''}
                 onChange={(e) => {
                   const v = e.target.value || null;
+                  // Choosing a genus is an explicit widening by the visitor, so
+                  // any arriving species subject is cleared with it rather than
+                  // left to contradict the new genus.
                   setFilters((previous) => ({
                     ...previous,
                     genera: v ? [v] : undefined,
+                    species: undefined,
                   }));
                   setGenus(v);
                   setCountry(null);
@@ -595,18 +685,27 @@ const AtlasNextShell: React.FC = () => {
         </div>
       </div>
 
-      {data.kind !== 'ready' && (
+      {data.kind !== 'ready' && !subjectRejected && (
         <div className="pointer-events-none absolute inset-x-0 top-1/2 z-30 flex -translate-y-1/2 justify-center px-6">
           <div className="max-w-md rounded-xl border border-white/12 bg-black/75 px-5 py-4 text-center backdrop-blur">
             {data.kind === 'loading' && (
               <p className="text-[13.5px] text-white/75">Reading the occurrence store…</p>
             )}
-            {data.kind === 'empty' && (
+            {data.kind === 'empty' && subject.kind === 'species' && data.matched === 0 ? (
+              <p
+                data-testid="atlas-next-species-no-records"
+                className="text-[13.5px] leading-[1.6] text-white/75"
+              >
+                No records for this species in the occurrence store: none of the records it
+                returned is <span className="italic">{subject.binomial}</span>. Nothing is drawn.
+                An absence of records here is not evidence that the orchid is absent anywhere.
+              </p>
+            ) : data.kind === 'empty' ? (
               <p className="text-[13.5px] leading-[1.6] text-white/75">
                 The occurrence store returned no usable coordinates. Nothing is drawn, because
                 drawing something here would be an invention.
               </p>
-            )}
+            ) : null}
             {data.kind === 'unavailable' && (
               <>
                 <p className="font-mono text-[9.5px] uppercase tracking-[0.18em] text-[#8b9487]">

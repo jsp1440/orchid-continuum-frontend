@@ -37,6 +37,7 @@
 
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { deriveReserveMissionBinding } from './oc-reserve-mission-binding.mjs';
 
 const contractPath = fileURLToPath(
   new URL('../contracts/oc-shared-capabilities.v1.json', import.meta.url),
@@ -57,10 +58,14 @@ export const SHARED_CAPABILITIES = Object.freeze(
  * repository claiming to do locally what the Continuum has agreed needs a model;
  * the test rejects that, and so does `assertLocalExecutorsAreDeterministic`.
  *
- * `typecheck-execution`, `route-verification` and `build-verification` are
+ * `typecheck-execution`, `route-verification`, `featured-genus-verification`
+ * and `build-verification` are
  * frontend-local: they have no backend or Brain counterpart because no other
  * repository has a TypeScript project, a router or a Vite build to check. They
  * are deterministic by construction — each is an npm script in this repository.
+ * `nomenclature-evidence-lookup` and `morphology-source-lookup` are frontend-local
+ * because the reserve missions they serve are filed and laned here; each is a
+ * fixed script, not a model.
  */
 export const LOCAL_EXECUTORS = Object.freeze({
   'test-execution': 'npm run test',
@@ -68,7 +73,19 @@ export const LOCAL_EXECUTORS = Object.freeze({
   'typecheck-execution': 'npm run typecheck',
   'schema-validation': 'npm run validate:deployment',
   'route-verification': 'npm run verify:routes',
+  'render-route-verification': 'npm run verify:render-routes',
+  'featured-genus-verification': 'npm run verify:featured-genus',
   'build-verification': 'npm run build',
+  'research-matrix-browser-validation': 'npm run verify:research-matrix-browser',
+  'conservatory-browser-validation': 'npm run verify:conservatory-browser',
+  // Bounded GBIF name lookup for `nomenclature` evidence-gap reserve missions.
+  // Deterministic HTTP GETs, no model: it writes a review_required report and
+  // one issue comment, and never mutates the KG, taxonomy or any publication.
+  'nomenclature-evidence-lookup': 'npm run research:nomenclature-lookup',
+  // Bounded GBIF description-metadata lookup for `morphology` reserve missions.
+  // Lists which sources hold morphology descriptions; never reproduces their
+  // text, never reads a locality-bearing type or endpoint, never mutates.
+  'morphology-source-lookup': 'npm run research:morphology-source-lookup',
 });
 
 /** Deterministic capabilities, whether or not this repository can run them. */
@@ -161,8 +178,16 @@ export function routeIssue(issue) {
   assertLocalExecutorsAreDeterministic();
 
   const body = String(issue?.body || '');
+  // A reserve mission filed before the bridge wrote explicit markers is bound
+  // from its own fixed machine lines only (see oc-reserve-mission-binding.mjs).
+  // Any explicit declaration wins, so this never adds to or overrides one.
+  const derived = deriveReserveMissionBinding(issue)?.capability;
   const declared = [
-    ...new Set([...collect(body, CAPABILITY_MARKER), ...fromLabels(issue, CAPABILITY_LABEL)]),
+    ...new Set([
+      ...collect(body, CAPABILITY_MARKER),
+      ...fromLabels(issue, CAPABILITY_LABEL),
+      ...(derived ? [derived] : []),
+    ]),
   ];
   const optional = new Set([
     ...collect(body, OPTIONAL_MARKER),

@@ -211,7 +211,11 @@ describe('the four execution states are distinct', () => {
 });
 
 describe('settlement writes the one authoritative receipt', () => {
-  const harness = () => {
+  const harness = (nodeId = LEAF, researchCapability = 'nomenclature-evidence-lookup') => {
+    // A research mission always declares its deterministic capability; its node
+    // admits nothing else (DETERMINISTIC_ONLY_NODES), so the fixture must too.
+    const issueLabels = ['oc-queued', `oc-node:${nodeId}`,
+      ...(nodeId === 'cap-kg-evidence-gap-research-missions' ? [`oc-cap:${researchCapability}`] : [])];
     const dir = mkdtempSync(join(tmpdir(), 'oc-settle-')); paths.push(dir);
     const bin = join(dir, 'bin'); mkdirSync(bin);
     const gh = join(bin, 'gh');
@@ -228,7 +232,7 @@ if (method === 'PATCH') {
   fs.appendFileSync(process.env.OC_TEST_LOG, 'PATCHBODY ' + body + '\\n');
   console.log('{}'); process.exit(0);
 }
-if (/issues\\/\\d+$/.test(path)) { console.log(JSON.stringify({ number: 703, state: 'open', title: 'deterministic work', body: null, labels: [{ name: 'oc-queued' }, { name: 'oc-node:${LEAF}' }] })); process.exit(0); }
+if (/issues\\/\\d+$/.test(path)) { console.log(JSON.stringify({ number: 703, state: 'open', title: 'deterministic work', body: null, labels: ${JSON.stringify(issueLabels.map(name => ({ name })))} })); process.exit(0); }
 console.log('{}');
 `);
     chmodSync(gh, 0o755);
@@ -236,7 +240,7 @@ console.log('{}');
     // The runtime re-derives the snapshot from the real checkout, so the plan
     // has to carry the shas it will actually see.
     const head = spawnSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).stdout.trim();
-    const snapshot = { ...snapshotFor(703, ['oc-queued', `oc-node:${LEAF}`]),
+    const snapshot = { ...snapshotFor(703, issueLabels),
       integrationSha: 'a'.repeat(40), implementationSha: head };
     const plan = makePlan(snapshot, [], NOW);
     writeFileSync(join(planDir, 'plan.json'), JSON.stringify(plan));
@@ -246,6 +250,8 @@ console.log('{}');
       OC_RECEIPT_DIR: join(dir, 'receipts'), OC_EVIDENCE_DIR: join(dir, 'evidence'),
       OC_WAVE_HASH: plan.wave.hash, ISSUE_NUMBER: '703', GITHUB_RUN_ID: '1', GITHUB_RUN_ATTEMPT: '1',
       PROVIDER_AUTHORIZED: 'false',
+      // Live workflows export this gate; the unit fixture models no required release.
+      EXPECTED_RELEASE_SHA: '',
     };
     installSettlementLease(env, plan);
     // Evidence as the executor actually writes it, so a test must opt out of the
@@ -291,6 +297,150 @@ console.log('{}');
     expect(labels).toContain('oc-validating');
     expect(labels).not.toContain('oc-done');
     expect(labels).not.toContain('oc-queued');
+  });
+
+  it('settles a fixed deployed Featured Genus acceptance proof to done', () => {
+    const h = harness('cap-homepage-featured-genus');
+    h.writeEvidence({
+      outcome: 'done',
+      results: [{ command: 'npm run verify:featured-genus', exit_code: 0 }],
+      acceptance: {
+        kind: 'featured-genus-deployed',
+        node_id: 'cap-homepage-featured-genus',
+        issue: 703,
+        passed: true,
+        release_sha: 'a'.repeat(40),
+        expected_release_sha: null,
+      },
+    });
+    const run = h.settle();
+
+    expect(run.status, run.stderr).toBe(0);
+    expect(h.receipt()).toMatchObject({ issue: 703, outcome: 'done', providerCalls: 0, providerCostUsd: 0 });
+    expect(h.patched().at(-1)!.labels).toContain('oc-done');
+    expect(h.patched().at(-1)!.labels).not.toContain('oc-validating');
+  });
+
+  it('moves the fixed Research→Matrix browser contract to owner gate, not done', () => {
+    const h = harness('gate-journey-research-matrix');
+    h.writeEvidence({
+      outcome: 'done',
+      results: [{ command: 'npm run verify:research-matrix-browser', exit_code: 0 }],
+    });
+    const run = h.settle();
+
+    expect(run.status, run.stderr).toBe(0);
+    expect(h.receipt()).toMatchObject({
+      issue: 703,
+      outcome: 'provider_free_done',
+      acceptance: {
+        kind: 'provider-free-browser-contract',
+        node_id: 'gate-journey-research-matrix',
+        disposition: 'owner-gate',
+      },
+    });
+    const labels = h.patched().at(-1)!.labels;
+    expect(labels).toContain('oc-owner-gate');
+    expect(labels).not.toContain('oc-done');
+    expect(labels).not.toContain('oc-validating');
+  });
+
+  it('moves the fixed Conservatory browser contract to owner gate, not done', () => {
+    const h = harness('cap-conservatory-collection');
+    h.writeEvidence({
+      outcome: 'done',
+      results: [{ command: 'npm run verify:conservatory-browser', exit_code: 0 }],
+    });
+    const run = h.settle();
+
+    expect(run.status, run.stderr).toBe(0);
+    const labels = h.patched().at(-1)!.labels;
+    expect(labels).toContain('oc-owner-gate');
+    expect(labels).not.toContain('oc-done');
+    expect(labels).not.toContain('oc-validating');
+  });
+
+  it('does not let the Research browser command bless the wrong graph node', () => {
+    const h = harness('cap-conservatory-collection');
+    h.writeEvidence({
+      outcome: 'done',
+      results: [{ command: 'npm run verify:research-matrix-browser', exit_code: 0 }],
+    });
+    const run = h.settle();
+
+    expect(run.status, run.stderr).toBe(0);
+    const labels = h.patched().at(-1)!.labels;
+    expect(labels).toContain('oc-validating');
+    expect(labels).not.toContain('oc-owner-gate');
+  });
+
+  it('settles a passing nomenclature evidence lookup to validation, never done', () => {
+    // A machine-retrieved GBIF report is evidence for human scientific review,
+    // not acceptance. No fixed acceptance validator exists for this command, so
+    // even a report carrying an acceptance-shaped object stays validating.
+    const h = harness('cap-kg-evidence-gap-research-missions');
+    h.writeEvidence({
+      outcome: 'done',
+      results: [{ command: 'npm run research:nomenclature-lookup', exit_code: 0 }],
+      acceptance: { kind: 'featured-genus-deployed', node_id: 'cap-kg-evidence-gap-research-missions', issue: 703, passed: true, release_sha: 'a'.repeat(40) },
+    });
+    const run = h.settle();
+
+    expect(run.status, run.stderr).toBe(0);
+    expect(h.receipt()).toMatchObject({ issue: 703, outcome: 'provider_free_done', providerCalls: 0 });
+    const labels = h.patched().at(-1)!.labels;
+    expect(labels).toContain('oc-validating');
+    expect(labels).not.toContain('oc-done');
+    expect(labels).not.toContain('oc-owner-gate');
+  });
+
+  it('parks a failed nomenclature lookup for repair rather than an empty success', () => {
+    const h = harness('cap-kg-evidence-gap-research-missions');
+    h.writeEvidence({ outcome: 'failed', results: [{ command: 'npm run research:nomenclature-lookup', exit_code: 3 }] });
+    h.settle();
+    const labels = h.patched().at(-1)!.labels;
+    expect(labels).toContain('oc-repair');
+    expect(labels).not.toContain('oc-validating');
+    expect(labels).not.toContain('oc-done');
+  });
+
+  it('settles a passing morphology source lookup to validation, never done', () => {
+    const h = harness('cap-kg-evidence-gap-research-missions', 'morphology-source-lookup');
+    h.writeEvidence({ outcome: 'done', results: [{ command: 'npm run research:morphology-source-lookup', exit_code: 0 }] });
+    const run = h.settle();
+
+    expect(run.status, run.stderr).toBe(0);
+    expect(h.receipt()).toMatchObject({ issue: 703, outcome: 'provider_free_done', providerCalls: 0 });
+    const labels = h.patched().at(-1)!.labels;
+    expect(labels).toContain('oc-validating');
+    expect(labels).not.toContain('oc-done');
+    expect(labels).not.toContain('oc-owner-gate');
+  });
+
+  it('parks a failed morphology source lookup for repair', () => {
+    const h = harness('cap-kg-evidence-gap-research-missions', 'morphology-source-lookup');
+    h.writeEvidence({ outcome: 'failed', results: [{ command: 'npm run research:morphology-source-lookup', exit_code: 3 }] });
+    h.settle();
+    const labels = h.patched().at(-1)!.labels;
+    expect(labels).toContain('oc-repair');
+    expect(labels).not.toContain('oc-validating');
+    expect(labels).not.toContain('oc-done');
+  });
+
+  it('keeps both owner-gate browser contract nodes admissible in the committed graph', () => {
+    // The mapping above is keyed on the ADMITTED node. A node whose graph
+    // status is OWNER_ACTION is removed from planning outright
+    // (`oc-graph-dispatch-plan.ts`), so it is never admitted, never reaches
+    // settlement, and the mapping is dead for the very node it names. Recording
+    // these two nodes as OWNER_ACTION in the graph data did exactly that: every
+    // harness in this file admitted nothing. The issue-level `oc-owner-gate`
+    // label written by settlement is what parks the issue; the node stays
+    // PARTIAL until the owner confirms the deployed contract.
+    for (const nodeId of ['gate-journey-research-matrix', 'cap-conservatory-collection']) {
+      const plan = makePlan(snapshotFor(703, ['oc-queued', `oc-node:${nodeId}`]), [], NOW);
+      expect(plan.issues, nodeId).toEqual([703]);
+      expect(plan.leaves[0]?.nodeId, nodeId).toBe(nodeId);
+    }
   });
 
   it('records a run that executed and failed as provider_free_failed, and returns it for repair', () => {
@@ -900,7 +1050,7 @@ describe('reconciling an expired lease does not bury the issue', () => {
    * became unselectable -- on the strength of an attempt that produced no
    * evidence either way.
    */
-  const harness = (lease: Partial<Lease>, options: { raceState?: Lease['state']; labels?: string[]; body?: string } = {}) => {
+  const harness = (lease: Partial<Lease>, options: { raceState?: Lease['state']; labels?: string[]; body?: string; runningIssues?: unknown[] } = {}) => {
     const dir = mkdtempSync(join(tmpdir(), 'oc-reconcile-')); paths.push(dir);
     const bin = join(dir, 'bin'); mkdirSync(bin);
     const ledgerFile = join(dir, 'ledger.json');
@@ -936,6 +1086,8 @@ if (method === 'PATCH') {
   fs.appendFileSync(process.env.OC_TEST_LOG, 'PATCHBODY ' + fs.readFileSync(0, 'utf8') + '\\n');
   console.log('{}'); process.exit(0);
 }
+// The open \`oc-running\` inventory the stale-label pass reads.
+if (/\\/issues\\?/.test(path)) { console.log(process.env.OC_RUNNING_ISSUES || '[]'); process.exit(0); }
 if (/issues\\/\\d+$/.test(path)) { console.log(JSON.stringify({ number: 703, state: 'open', title: 't', body: process.env.OC_ISSUE_BODY || null, labels: JSON.parse(process.env.OC_ISSUE_LABELS) })); process.exit(0); }
 console.log('{}');
 `);
@@ -944,6 +1096,7 @@ console.log('{}');
       GITHUB_REPOSITORY: 'jsp1440/orchid-continuum-frontend', GITHUB_OUTPUT: join(dir, 'outputs'),
       OC_TEST_LOG: join(dir, 'requests'), OC_LEDGER_FILE: ledgerFile,
       OC_RACE_STATE: options.raceState || '', OC_ISSUE_BODY: options.body || '',
+      OC_RUNNING_ISSUES: JSON.stringify(options.runningIssues ?? []),
       OC_ISSUE_LABELS: JSON.stringify((options.labels || ['oc-running', `oc-node:${LEAF}`]).map(name => ({ name }))) };
     writeFileSync(env.OC_TEST_LOG, '');
     const reconcile = () => spawnSync(process.execPath,
@@ -994,6 +1147,33 @@ console.log('{}');
     expect(h.labels().at(-1)).not.toContain('oc-running');
     expect(h.labels().at(-1)).not.toContain('oc-queued');
     expect(h.stored().leases[0].state).toBe('not-executed');
+  });
+
+  // The release path `reconcileExpired` cannot reach: its lease is already
+  // terminal (its relabel failed after the ledger transition won), so only the
+  // stale-label pass can return the lane `runningCount` still counts.
+  it('clears an oc-running label left behind by a terminal lease whose run completed', () => {
+    const h = harness({ lane: 'provider', reservedUsd: 0.5, state: 'runtime-backoff', expiresAt: '2099-01-01T00:00:00.000Z' }, {
+      runningIssues: [{ number: 703, state: 'open', title: 't', body: null, labels: [{ name: 'oc-running' }, { name: `oc-node:${LEAF}` }] }],
+    });
+    const run = h.reconcile();
+    expect(run.status, run.stderr).toBe(0);
+    expect(run.stdout).toContain('stale oc-running #703: cleared');
+    expect(h.labels()).toHaveLength(1);
+    expect(h.labels()[0]).toContain('oc-runtime-backoff');
+    expect(h.labels()[0]).not.toContain('oc-running');
+    // Nothing about the reservation moves.
+    expect(h.stored().leases[0]).toMatchObject({ state: 'runtime-backoff', reservedUsd: 0.5 });
+  });
+
+  it('keeps an oc-running label that no ledger lease accounts for', () => {
+    const h = harness({ issue: 1, state: 'blocked', lane: 'provider', reservedUsd: 0.5, expiresAt: '2099-01-01T00:00:00.000Z' }, {
+      runningIssues: [{ number: 703, state: 'open', title: 't', body: null, labels: [{ name: 'oc-running' }] }],
+    });
+    const run = h.reconcile();
+    expect(run.status, run.stderr).toBe(0);
+    expect(run.stdout).toContain('stale oc-running #703: kept (no ledger lease proves who applied the label)');
+    expect(h.labels()).toEqual([]);
   });
 });
 

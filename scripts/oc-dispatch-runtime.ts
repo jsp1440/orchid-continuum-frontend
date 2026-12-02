@@ -1,20 +1,32 @@
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { assertAdmission, assertReceipts, claimDeterministicLease, claimLease, isActive, laneOf, lineageFor, makePlan, reconcileExpired, terminalIssueLabel, transitionLease, validateLedger, validatePlan,
-  providerFreeRepairsReadyForRequeue, type Issue, type Ledger, type LeaseStore, type Plan, type Pull, type Snapshot } from './oc-dispatch-control';
+import { MAX_ABANDONED_ATTEMPTS, assertAdmission, assertReceipts, claimDeterministicLease, claimLease, isActive, laneOf, lineageFor, makePlan, planWithStarvationRepair, reconcileExpired, terminalIssueLabel, transitionLease, validateLedger, validatePlan,
+  providerCapacityFromEnvironment, providerFreeRepairsReadyForRequeue, reconcileStaleRunningLabels, runtimeBackoffDecisions, type Issue, type Ledger, type LeaseStore, type Plan, type Pull, type Snapshot } from './oc-dispatch-control';
 import { decideBudget } from './oc-budget-governor.mjs';
 
 const repo = process.env.GITHUB_REPOSITORY || '';
 const stateBranch = 'oc-dispatch-state';
 const statePath = '.oc/dispatch-ledger.json';
 const now = () => new Date().toISOString();
+/** Retry only transient GitHub GET gateway errors; never replay mutations. */
+export function retryTransientGitHubRead<T>(method: string, request: () => T, pause: (ms: number) => void): T {
+  for (let attempt = 0; ; attempt++) {
+    try { return request(); }
+    catch (error) {
+      if (method !== 'GET' || attempt >= 2 || ![502, 503, 504].some(code => status(error, code))) throw error;
+      pause(1000 * (2 ** attempt));
+    }
+  }
+}
 function api<T>(path: string, method = 'GET', body?: unknown): T {
   if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new Error('Invalid repository');
   const args = ['api', `repos/${repo}/${path}`, '--method', method];
   if (body !== undefined) args.push('--input', '-');
-  return JSON.parse(execFileSync('gh', args, { input: body === undefined ? undefined : JSON.stringify(body),
-    encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], maxBuffer: 32 * 1024 * 1024 }) || 'null') as T;
+  return retryTransientGitHubRead(method, () =>
+    JSON.parse(execFileSync('gh', args, { input: body === undefined ? undefined : JSON.stringify(body),
+      encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], maxBuffer: 32 * 1024 * 1024 }) || 'null') as T,
+    ms => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); });
 }
 function status(error: unknown, code: number) {
   return error instanceof Error && 'stderr' in error && String(error.stderr).includes(`HTTP ${code}`);
@@ -97,8 +109,11 @@ export class DeterministicLeaseStore extends GitHubLeaseStore {
 }
 
 function snapshot(): Snapshot {
-  const issues = pages<Issue & { pull_request?: unknown }>('issues?state=all').filter(i => !i.pull_request)
-    .map(({ number, state, title, body, labels }) => ({ number, state, title, body, labels: labels.map(({ name }) => ({ name })).sort((a,b) => a.name.localeCompare(b.name)) }));
+  // `author` feeds only the legacy reserve-mission derivation, which binds an
+  // issue only when the reserve bot filed it; a missing login derives nothing.
+  const issues = pages<Issue & { pull_request?: unknown; user?: { login?: string } | null }>('issues?state=all').filter(i => !i.pull_request)
+    .map(({ number, state, title, body, labels, user }) => ({ number, state, title, body, labels: labels.map(({ name }) => ({ name })).sort((a,b) => a.name.localeCompare(b.name)),
+      author: user?.login ?? null }));
   // `merged_at` is what distinguishes a merged PR from a closed one, and the
   // report needs it: "closed" tells the operator to go and look at something
   // that is already in. It is not on `Pull` because nothing else consumes it.
@@ -173,8 +188,10 @@ function receipt(issue: number, waveHash: string, outcome: string, extra: object
  */
 export function planSummary(plan: Plan) {
   const providerAuthorized = process.env.PROVIDER_AUTHORIZED === 'true';
+  const slots = plan.providerCapacity ? `${plan.providerCapacity.slots} (${plan.providerCapacity.reason})` : 'not evaluated';
   return `Inventory: ${JSON.stringify(plan.inventory)}; graph plan: ${JSON.stringify(plan.issues)}; ` +
-    `capacity=${plan.capacity}; wave=${plan.wave.hash}; provider_authorized=${providerAuthorized}; ` +
+    `capacity=${plan.capacity}; provider_slots=${slots}; provider_admitted=${plan.providerAdmitted ?? 0}; ` +
+    `wave=${plan.wave.hash}; provider_authorized=${providerAuthorized}; ` +
     `no execution leases acquired.\n` +
     bindingReport(plan);
 }
@@ -186,8 +203,11 @@ export function bindingReport(plan: Plan) {
   // count of pending work states a total the lines below then contradict.
   const reached = plan.queuedReachingAdmission;
   const census = plan.inventory.queued + plan.inventory.prepared;
+  // Work held only by provider capacity is named below with its reason; it
+  // is not a starved lane and must not be reported as one.
+  const deferred = plan.providerDeferred ?? [];
   const idle = plan.capacity > 0 && plan.issues.length === 0
-    && (plan.starved || (census > 0 && plan.inventory.active === 0));
+    && (plan.starved || (census - deferred.length > 0 && plan.inventory.active === 0));
   if (idle) {
     lines.push(`- **STARVED**: ${plan.capacity} free lane(s), ${reached} issue(s) reached graph admission, nothing admitted. ` +
       `${plan.untrackedLeaves.length} admissible graph leaf/leaves carried no pending issue.`);
@@ -202,6 +222,12 @@ export function bindingReport(plan: Plan) {
   const said = new Set<number>(admitted);
   const take = (issue: number) => said.has(issue) ? false : (said.add(issue), true);
 
+  const deferredLines = deferred.filter(({ issueNumber }) => take(issueNumber));
+  if (deferredLines.length > 0) {
+    const slots = plan.providerCapacity?.slots ?? 0;
+    lines.push(`- **Provider capacity**: ${slots} provider slot(s) this wave; these provider-lane issues reached admission, stay queued (not relabelled) and were not admitted: ` +
+      deferredLines.map(({ issueNumber, nodeId, reason }) => `#${issueNumber} (\`${nodeId}\`: ${reason})`).join(', ') + '.');
+  }
   for (const { issueNumber, reason } of plan.pendingNotReachingAdmission) {
     if (plan.capacity <= 0) break;
     // Through `take()` like every other line-type. The first version of this
@@ -256,47 +282,180 @@ export function bindingReport(plan: Plan) {
   return lines.length > 0 ? `\n${lines.join('\n')}\n` : '';
 }
 
+/**
+ * Apply `runtimeBackoffDecisions`: requeue expired backoffs into ordinary
+ * admission, park exhausted ones as `dead_letter` with a follow-up comment, and
+ * record conflicts. Each issue is applied on its own, so one failed write or
+ * conflicting issue never stops the rest. Nothing here dispatches or spends:
+ * a requeued issue is only relabelled `oc-queued`, and the next plan, provider
+ * slots, `claimLease` and `decideBudget` decide whether it runs.
+ */
+function backoffWarning(message: string) {
+  // An annotation on the run and a line in its summary, not only stdout: a
+  // skipped pass means every backed-off issue stayed parked, and says why.
+  process.stdout.write(`::warning title=runtime backoff::${message.replace(/\r?\n/g, ' ')}\n`);
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\n- Runtime backoff: ${message}\n`);
+}
+/** Post a comment; one retry, then say it was not posted rather than lose it. */
+function comment(issue: number, body: string): { commented: true } | { commented: false; commentError: string } {
+  let last = '';
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try { api(`issues/${issue}/comments`, 'POST', { body }); return { commented: true }; }
+    catch (error) { last = error instanceof Error ? error.message : 'comment failed'; }
+  }
+  backoffWarning(`#${issue} relabelled but its follow-up comment was not posted (${last}); the record below is the only copy`);
+  return { commented: false, commentError: last };
+}
+/**
+ * Apply `runtimeBackoffDecisions`: requeue expired backoffs into ordinary
+ * admission, park exhausted ones as `dead_letter` with a follow-up comment, and
+ * record conflicts. Each issue is applied on its own, so one failed write or
+ * conflicting issue never stops the rest. Nothing here dispatches or spends:
+ * a requeued issue is only relabelled `oc-queued`, and the next plan, provider
+ * slots, `claimLease` and `decideBudget` decide whether it runs.
+ *
+ * Exported for tests. A throw outside the per-issue handling (a malformed
+ * snapshot, a bug) is reported and fails closed: nothing further is relabelled,
+ * every remaining issue stays parked, and reconciliation of leases -- which
+ * already ran -- is not undone or failed by it.
+ */
+export function reconcileRuntimeBackoff(current: Snapshot, ledger: Ledger) {
+  const records: object[] = [];
+  try {
+    for (const decision of runtimeBackoffDecisions(current, ledger.leases, now())) {
+      try {
+        if (decision.action === 'requeue' || decision.action === 'dead_letter') {
+          // Re-read: the issue may have moved since the snapshot. A person or
+          // another pass that relabelled it owns it now.
+          const labels = api<Issue>(`issues/${decision.issue}`).labels.map(l => l.name);
+          if (!labels.includes('oc-runtime-backoff') || labels.includes('oc-queued') || labels.includes('oc-prepared')) {
+            records.push({ ...decision, applied: false, reason: 'labels changed since the snapshot' });
+            continue;
+          }
+          const next = decision.action === 'requeue' ? 'oc-queued' : 'oc-blocked';
+          api(`issues/${decision.issue}`, 'PATCH', { labels: [...new Set(labels.filter(l => l !== 'oc-runtime-backoff').concat(next))] });
+          const posted = comment(decision.issue, decision.action === 'requeue'
+            ? `[OC-AUTO] Runtime backoff attempt ${decision.attempts} elapsed at ${decision.backoffUntil} (automatic requeue stops at ${MAX_ABANDONED_ATTEMPTS}); returned to oc-queued. ` +
+              'It is admitted only through the ordinary graph, provider-slot and budget gates.\n\nOC-RUNTIME-BACKOFF-REQUEUE: ' + `#${decision.issue}`
+            : `[OC-AUTO] Parked as dead_letter: ${decision.followUp}\n\nOC-DEAD-LETTER: #${decision.issue}\nOC-DEAD-LETTER-REASON: dead_letter`);
+          records.push({ ...decision, applied: true, ...posted });
+        } else {
+          records.push(decision);
+        }
+      } catch (error) {
+        records.push({ ...decision, applied: false, reason: error instanceof Error ? error.message : 'write failed' });
+      }
+    }
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : 'unknown failure';
+    records.push({ action: 'failed_closed', reason });
+    backoffWarning(`pass failed closed after ${records.length - 1} record(s); remaining issues stay parked: ${reason}`);
+  }
+  for (const record of records) process.stdout.write(`runtime-backoff ${JSON.stringify(record)}\n`);
+  if (process.env.GITHUB_STEP_SUMMARY && records.length > 0) {
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Runtime backoff\n\n${records.map(r => `- \`${JSON.stringify(r)}\``).join('\n')}\n`);
+  }
+  return records;
+}
 async function main() {
   const command = process.argv[2];
   const store = new GitHubLeaseStore();
   if (command === 'plan') {
-    const current = snapshot();
-    let leases: Ledger['leases'] = [];
-    try { const { ledger } = await store.read(); validateLedger(ledger); leases = ledger.leases; }
-    catch (error) { if (!status(error, 404)) throw error; }
-    const plan = makePlan(current, leases);
+    // Provider slots are decided once per attempt, from the same policy
+    // environment and ledger the lanes' preflights read, and are hash-bound
+    // into the wave.
+    const buildPlan = async () => {
+      const liveSnapshot = snapshot();
+      let durable: Ledger | null = null;
+      try { const { ledger } = await store.read(); validateLedger(ledger); durable = ledger; }
+      catch (error) { if (!status(error, 404)) throw error; }
+      const at = now();
+      return makePlan(liveSnapshot, durable?.leases ?? [], at, undefined, undefined,
+        providerCapacityFromEnvironment(process.env, durable, at));
+    };
+    // #900: a wave that admits nothing while safe executable queued work and
+    // free capacity exist is never healthy. One bounded reconsideration --
+    // re-reading current GitHub/ledger state and recomputing the same
+    // canonical admission -- is attempted before the cycle may fail closed.
+    // This re-read is the repair for the class of starvation this slice
+    // targets (state that changed between the `reconcile` job's writes and
+    // this read becoming visible). Deeper repair -- reusing `reconcileExpired`
+    // / `reconcileStaleRunningLabels` / provider-free requeue inside this same
+    // pass -- is `#899` scope and intentionally not added here: it needs
+    // mutation authority this read-only job does not hold, and inventing that
+    // here would be the second scheduler this slice is told not to build.
+    const outcome = await planWithStarvationRepair(buildPlan, async () => {});
+    const plan = outcome.plan;
     const dir = process.env.OC_PLAN_DIR || '.oc-wave';
     mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, 'plan.json'), JSON.stringify(plan, null, 2) + '\n');
+    writeFileSync(join(dir, 'plan.json'), JSON.stringify({ ...plan,
+      zeroAdmission: outcome.status === 'admitted' ? null
+        : { status: outcome.status, reason: outcome.reason, strandedIssues: outcome.status === 'starved' ? outcome.strandedIssues : [] } },
+      null, 2) + '\n');
     writeFileSync(join(dir, `wave-${plan.wave.hash}.json`), plan.wave.canonical + '\n');
     output('issues', JSON.stringify(plan.issues));
     output('wave_hash', plan.wave.hash);
-    const summary = planSummary(plan);
+    output('zero_admission_status', outcome.status === 'admitted' ? '' : outcome.status);
+    const summary = planSummary(plan) +
+      (outcome.status === 'idle' ? `\n**WAITING**: ${outcome.reason}\n` : '') +
+      (outcome.status === 'starved' ? `\n**STARVATION (fail-closed)**: ${outcome.reason} One bounded reconsideration re-read current GitHub/ledger state and still admitted nothing.\n` : '');
     process.stdout.write(summary);
     if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
+    if (outcome.status === 'starved') {
+      console.error(`Starvation: ${outcome.reason}`);
+      process.exitCode = 1;
+    }
     return;
   }
   if (command === 'reconcile') {
     try { await store.read(); } catch (error) { if (status(error, 404)) return; throw error; }
     {
-      await reconcileExpired(store, now(), async run => api<{ status: string }>(`actions/runs/${run}`).status === 'completed', async () => {}, async lease => {
-        const record = api<Issue>(`issues/${lease.issue}`);
+      const runCompleted = async (run: string) => api<{ status: string }>(`actions/runs/${run}`).status === 'completed';
+      const relabel = async (issue: number, state: Ledger['leases'][number]['state']) => {
+        const record = api<Issue>(`issues/${issue}`);
         // Labels follow the final persisted outcome, never the expired snapshot.
         // Preserve independently applied owner/publication holds during recovery.
         const labels = record.labels.map(l => l.name);
         const held = labels.includes('oc-owner-gate') || /^OC-AUTO-HOLD:\s*true\s*$/m.test(record.body || '');
         const transient = ['oc-running', 'oc-queued', 'oc-prepared', 'oc-validating', 'oc-blocked', 'oc-runtime-backoff', 'oc-done', 'oc-repair'];
-        api(`issues/${lease.issue}`, 'PATCH', { labels: [...new Set(labels
-          .filter(l => !transient.includes(l)).concat(held ? 'oc-owner-gate' : terminalIssueLabel(lease.state)))] });
-      });
+        api(`issues/${issue}`, 'PATCH', { labels: [...new Set(labels
+          .filter(l => !transient.includes(l)).concat(held ? 'oc-owner-gate' : terminalIssueLabel(state)))] });
+      };
+      await reconcileExpired(store, now(), runCompleted, async () => {}, async lease => relabel(lease.issue, lease.state));
+      // A terminal lease whose relabel never landed leaves `oc-running` behind,
+      // and `runningCount` counts it as an occupied lane for ever. Clear it from
+      // the ledger's terminal state plus proven run completion; keep it on any
+      // unknown.
+      const running = pages<Issue & { pull_request?: unknown }>('issues?state=open&labels=oc-running').filter(i => !i.pull_request)
+        .map(({ number, state, title, body, labels }) => ({ number, state, title, body, labels: labels.map(({ name }) => ({ name })) }));
+      const outcomes = await reconcileStaleRunningLabels(store, running, runCompleted, async (issue, lease) => relabel(issue, lease.state));
+      for (const outcome of outcomes) process.stdout.write(`stale oc-running #${outcome.issue}: ${outcome.outcome} (${outcome.reason})\n`);
     }
     const { ledger } = await store.read();
     // Avoid a live GitHub snapshot unless the ledger contains a terminal
-    // deterministic failure that could actually be eligible for repair. This
-    // keeps expiry reconciliation provider-free and avoids turning a missing
-    // issue/PR read into a false failure for ordinary lease expiry.
-    if (ledger.leases.some(lease => laneOf(lease) === 'provider-free' && lease.state === 'provider-free-failed')) {
-      const current = snapshot();
+    // deterministic failure that could actually be eligible for repair, or an
+    // issue is parked in runtime backoff. This keeps expiry reconciliation
+    // provider-free and avoids turning a missing issue/PR read into a false
+    // failure for ordinary lease expiry.
+    const repairs = ledger.leases.some(lease => laneOf(lease) === 'provider-free' && lease.state === 'provider-free-failed');
+    // The backoff pass is fail-soft: if it cannot read GitHub, every backed-off
+    // issue simply stays parked (the old behaviour), and it says so, instead of
+    // failing reconciliation and with it the supervisor that `needs` it.
+    let backoffs = false;
+    let current: Snapshot | null = null;
+    try {
+      backoffs = ledger.leases.some(lease => lease.state === 'runtime-backoff') ||
+        pages<{ pull_request?: unknown }>('issues?state=open&labels=oc-runtime-backoff').some(i => !i.pull_request);
+      if (!repairs && backoffs) current = snapshot();
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : 'GitHub read failed';
+      process.stdout.write(`runtime-backoff ${JSON.stringify({ action: 'skipped', reason })}\n`);
+      backoffWarning(`pass skipped; every backed-off issue stays parked: ${reason}`);
+      backoffs = false;
+    }
+    if (!repairs && !backoffs) return;
+    current ??= snapshot();
+    if (repairs) {
       for (const issueNumber of providerFreeRepairsReadyForRequeue(current, ledger.leases)) {
         const record = current.issues.find(issue => issue.number === issueNumber);
         if (!record) continue;
@@ -306,6 +465,7 @@ async function main() {
         api(`issues/${issueNumber}`, 'PATCH', { labels: [...new Set(record.labels.map(label => label.name).concat('oc-queued'))] });
       }
     }
+    if (backoffs) reconcileRuntimeBackoff(current, ledger);
     return;
   }
   const plan = readPlan();
@@ -342,13 +502,13 @@ async function main() {
       return;
     }
     const leaseId = process.env.OC_LEASE_ID || '';
+    const admitted = plan.leaves.find(leaf => leaf.issueNumber === number);
     // Verify ownership before any issue mutation. A stale settlement must not
     // erase a newer lane's running/repair state, even if its evidence looks valid.
     try {
       const { ledger } = await new DeterministicLeaseStore().read();
       validateLedger(ledger);
       const owned = ledger.leases.find(lease => lease.id === leaseId);
-      const admitted = plan.leaves.find(leaf => leaf.issueNumber === number);
       if (!leaseId || !owned || !admitted || owned.issue !== number ||
           owned.nodeId !== admitted.nodeId || owned.fingerprint !== admitted.fingerprint ||
           owned.waveHash !== plan.wave.hash || owned.runId !== id || owned.runAttempt !== attempt ||
@@ -363,7 +523,24 @@ async function main() {
     const evidencePath = join(process.env.OC_EVIDENCE_DIR || '.oc-evidence', `${number}.json`);
     // Absence of evidence is never success. A worker that never ran, or crashed
     // before writing, settles as `not_executed`, not as a pass.
-    type Evidence = { issue?: number; wave_hash?: string; run?: string; outcome?: string; results?: { command?: string; exit_code?: number }[]; provider_calls?: number };
+    type Acceptance = {
+      kind?: string;
+      node_id?: string;
+      issue?: number;
+      passed?: boolean;
+      release_sha?: string;
+      expected_release_sha?: string | null;
+    };
+    type Evidence = {
+      issue?: number;
+      wave_hash?: string;
+      run?: string;
+      outcome?: string;
+      results?: { command?: string; exit_code?: number }[];
+      provider_calls?: number;
+      provider_cost_usd?: number;
+      acceptance?: Acceptance;
+    };
     // Malformed evidence is evidence that nothing trustworthy was recorded, not
     // a reason to crash without a receipt and hold the lane for ninety minutes.
     let evidence: Evidence | null = null;
@@ -404,6 +581,41 @@ async function main() {
       ? `evidence claimed 'done' over ${failedCommands.map(r => `${r.command} (exit ${r.exit_code})`).join(', ')}` : '';
     const derived = contradicted ? 'failed' : evidence?.outcome;
     const outcome = !executed ? 'not_executed' : derived === 'done' ? 'provider_free_done' : 'provider_free_failed';
+    // Product completion is a stricter, opt-in transition than execution. Only
+    // the fixed Featured Genus deployed-browser validator may supply it, and
+    // its proof must be fenced to this issue, graph leaf, wave/run and release.
+    // A passing test/lint/build/route command therefore remains validating,
+    // while the real feature acceptance can settle to `done` without consulting
+    // a provider or bypassing the lease fence.
+    const expectedReleaseSha = String(process.env.EXPECTED_RELEASE_SHA || '').trim();
+    const acceptance = evidence?.acceptance;
+    const hasFeaturedGenusCommand = Boolean(evidence?.results?.some(
+      result => result.command === 'npm run verify:featured-genus' && result.exit_code === 0,
+    ));
+    const accepted = outcome === 'provider_free_done' && hasFeaturedGenusCommand &&
+      acceptance?.kind === 'featured-genus-deployed' &&
+      acceptance.node_id === admitted.nodeId &&
+      acceptance.issue === number && acceptance.passed === true &&
+      /^[a-f0-9]{40}$/.test(acceptance.release_sha || '') &&
+      (!expectedReleaseSha || acceptance.expected_release_sha === expectedReleaseSha) &&
+      (!expectedReleaseSha || acceptance.release_sha === expectedReleaseSha);
+
+    // Some fixed browser validators prove the bounded local product contract but
+    // deliberately cannot prove production deployment. Their strongest honest
+    // autonomous transition is therefore OWNER GATE, not done and not an
+    // indefinite validating loop. This mapping is repository-owned and exact:
+    // issue prose cannot select a command or invent a graph node.
+    const ownerGateBrowserContracts: Record<string, string> = {
+      'npm run verify:research-matrix-browser': 'gate-journey-research-matrix',
+      'npm run verify:conservatory-browser': 'cap-conservatory-collection',
+    };
+    const ownerGateCommand = (evidence?.results ?? []).find(result =>
+      result.exit_code === 0 &&
+      typeof result.command === 'string' &&
+      ownerGateBrowserContracts[result.command] === admitted.nodeId,
+    )?.command;
+    const ownerGateAccepted = outcome === 'provider_free_done' && Boolean(ownerGateCommand);
+    const settledOutcome = accepted ? 'done' : outcome;
     // Written FIRST, before the relabel and before the ledger transition. Both
     // of those call out, and either can throw: a fencing-token mismatch, ledger
     // contention, a malformed ledger, any `gh` failure. The workflow's
@@ -412,11 +624,22 @@ async function main() {
     // instead -- the run died between the calls and left precisely the
     // unexplained gap the comment said it prevented. The outcome is fully
     // decided by this point, so nothing is lost by recording it here.
-    receipt(number, plan.wave.hash, outcome, {
+    receipt(number, plan.wave.hash, settledOutcome, {
       lane: 'provider-free',
       commands: (evidence?.results ?? []).length,
       evidence: evidence ?? (rejected || 'absent'),
       ...(contradicted ? { contradicted } : {}),
+      ...(accepted ? { acceptance } : {}),
+      ...(ownerGateAccepted ? {
+        acceptance: {
+          kind: 'provider-free-browser-contract',
+          node_id: admitted.nodeId,
+          issue: number,
+          passed: true,
+          command: ownerGateCommand,
+          disposition: 'owner-gate',
+        },
+      } : {}),
     });
     // Reconciliation releases are deliberately idempotent. Worker settlement
     // still requires an active fenced lease at the CAS, before changing labels.
@@ -442,7 +665,9 @@ async function main() {
     // Reconciliation may restore a failed deterministic issue only when its
     // implementation changes and all owner/admission holds still permit it.
     // Same-revision failures remain parked and successful work stays deduped.
-    const next = outcome === 'provider_free_done' ? ['oc-validating']
+    const next = settledOutcome === 'done' ? ['oc-done']
+      : ownerGateAccepted ? ['oc-owner-gate']
+      : outcome === 'provider_free_done' ? ['oc-validating']
       : outcome === 'provider_free_failed' ? ['oc-repair'] : ['oc-queued'];
     api(`issues/${number}`, 'PATCH', { labels: [...new Set(labels
       .filter(l => !['oc-running', 'oc-queued', 'oc-prepared', 'oc-validating', 'oc-repair'].includes(l)).concat(next))] });
@@ -515,10 +740,11 @@ async function main() {
     // Labels first: a crash retains the lease conservatively. CAS release cannot
     // erase a successor's lease, and all writes retain unrelated owner holds.
     api(`issues/${issue}`, 'PATCH', { labels: [...new Set(labels.filter(l => !['oc-running','oc-queued','oc-prepared'].includes(l)).concat(`oc-${outcome}`))] });
-    await transitionLease(store, process.env.OC_LEASE_ID || '', runId, runAttempt, outcome, { requireActive: true });
+    await transitionLease(store, process.env.OC_LEASE_ID || '', runId, runAttempt, outcome, { requireActive: true, now: now() });
     receipt(issue, plan.wave.hash, outcome, { providerCalls: null, providerCostUsd: null, accounting: 'reservation retained; no unverified billing claims' });
     // Immediate per-lane refill. Does not wait for sibling lanes; planner reads durable capacity.
-    api('actions/workflows/orchid-continuous-completion.yml/dispatches', 'POST', { ref: process.env.GITHUB_REF_NAME });
+    const refillRef = process.env.GITHUB_HEAD_REF || process.env.GITHUB_REF_NAME || 'main';
+    api('actions/workflows/orchid-continuous-completion.yml/dispatches', 'POST', { ref: refillRef });
     return;
   }
   throw new Error('Unknown dispatch command');
