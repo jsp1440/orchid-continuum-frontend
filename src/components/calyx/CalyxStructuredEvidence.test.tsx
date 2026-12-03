@@ -26,6 +26,11 @@ function show(raw: unknown) {
   act(() => root.render(<CalyxEvidencePanel evidence={readScientificEvidence(raw)} />));
 }
 const text = () => container.textContent ?? "";
+const structuredRegion = () => {
+  const region = container.querySelector('[data-testid="calyx-structured-evidence"]');
+  expect(region).not.toBeNull();
+  return region!;
+};
 const all = (id: string) => Array.from(container.querySelectorAll<HTMLElement>(`[data-testid="${id}"]`));
 const button = (label: RegExp) => {
   const found = Array.from(container.querySelectorAll("button")).find((b) => label.test(b.textContent ?? ""));
@@ -89,10 +94,11 @@ describe("single taxon, pollination", () => {
   it("links a DOI that has the DOI shape and nothing else", () => {
     show(evidenceOf("pollination-species"));
     click(button(/Cited interaction records/));
-    const links = Array.from(container.querySelectorAll("a"));
+    const links = Array.from(structuredRegion().querySelectorAll("a"));
     expect(links.length).toBeGreaterThan(0);
     for (const a of links) expect(a.getAttribute("href")).toMatch(/^https:\/\/doi\.org\/10\.\d{4,9}\/\S+$/);
-    expect(container.innerHTML).not.toMatch(/href="(?!https:\/\/doi\.org\/)/);
+    expect(structuredRegion().innerHTML).not.toMatch(/href="(?!https:\/\/doi\.org\/)/);
+    expect(container.querySelector('[data-testid="calyx-evidence-atlas-link"]')?.getAttribute("href")).toBe("/atlas?species=Ophrys+sphegodes");
   });
 
   it("does not link a malformed DOI and does not link URLs inside source text", () => {
@@ -101,7 +107,9 @@ describe("single taxon, pollination", () => {
     fixtureRecordAt(raw, "subjects", 0, "evidence", "relationships", 0).citation_text = "See https://evil.example/x";
     show(raw);
     click(button(/Cited interaction records/));
-    expect(container.querySelectorAll("a")).toHaveLength(Array.from(container.querySelectorAll("a")).filter((a) => a.getAttribute("href")?.startsWith("https://doi.org/10.")).length);
+    const links = Array.from(structuredRegion().querySelectorAll("a"));
+    expect(links).toHaveLength(links.filter((a) => a.getAttribute("href")?.startsWith("https://doi.org/10.")).length);
+    expect(container.querySelector('a[href="https://evil.example/x"], a[href^="javascript:"]')).toBeNull();
     expect(text()).toContain("See https://evil.example/x");
     expect(text()).toContain("DOI javascript:alert(1)");
   });

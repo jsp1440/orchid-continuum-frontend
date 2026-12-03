@@ -69,7 +69,18 @@ describe("round 3: every captured response of the new topics", () => {
     expect(own).not.toMatch(/taxon:|kg_node|graph node|edge_id|implied:|checklist_remark:/);
     expect(own).not.toMatch(/Hybrids of/);
     expect(own).not.toMatch(/seed parent|pollen parent|mother|father|maternal|paternal/i);
-    expect(container.querySelectorAll("a")).toHaveLength(0);
+    const records = container.querySelector('[data-testid="calyx-structured-evidence"]');
+    if (records) {
+      expect(records.querySelectorAll("a")).toHaveLength(0);
+    } else {
+      expect(container.querySelector('[data-testid="calyx-evidence-panel"]')?.getAttribute("data-evidence-kind")).toBe("not_resolved");
+      expect(container.querySelectorAll("a")).toHaveLength(0);
+    }
+    const navigation = Array.from(container.querySelectorAll("a"));
+    for (const link of navigation) {
+      expect(link.getAttribute("data-testid")).toBe("calyx-evidence-atlas-link");
+      expect(link.getAttribute("href")).toMatch(/^\/atlas\?species=[A-Za-z+-]+$/);
+    }
   });
 });
 
