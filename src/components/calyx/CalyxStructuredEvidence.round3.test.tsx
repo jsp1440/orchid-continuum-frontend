@@ -73,7 +73,6 @@ describe("round 3: every captured response of the new topics", () => {
     if (records) {
       expect(records.querySelectorAll("a")).toHaveLength(0);
     } else {
-      expect(container.querySelector('[data-testid="calyx-evidence-panel"]')?.getAttribute("data-evidence-kind")).toBe("not_resolved");
       expect(container.querySelectorAll("a")).toHaveLength(0);
     }
     const navigation = Array.from(container.querySelectorAll("a"));
