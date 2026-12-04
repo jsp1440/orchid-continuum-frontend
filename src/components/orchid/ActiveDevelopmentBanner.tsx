@@ -69,7 +69,7 @@ const ActiveDevelopmentBanner: React.FC = () => {
               backgroundColor: '#C9A84C',
               color: '#1a2e1a',
             }}
-            aria-label="Support Orchid Continuum"
+            aria-label="Support Our Work for Orchid Continuum"
           >
             <Heart className="h-3.5 w-3.5" aria-hidden="true" />
             Support Our Work
