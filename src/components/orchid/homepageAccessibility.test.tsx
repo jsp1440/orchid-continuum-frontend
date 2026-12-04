@@ -100,7 +100,7 @@ describe('mounted homepage relationship accessibility (#289)', () => {
     renderMountedHomepageRelationshipWeb();
 
     const featured = container.querySelector(
-      'button[aria-label="Open the featured taxon Phragmipedium genus page"]',
+      'button[aria-label="Open Featured taxon Phragmipedium genus page"]',
     ) as HTMLButtonElement;
     expect(featured).toBeInstanceOf(HTMLButtonElement);
     expect(featured.tabIndex).toBe(0);
