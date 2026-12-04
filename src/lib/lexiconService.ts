@@ -280,7 +280,10 @@ async function requestCanonicalEntry(slug: string): Promise<LexiconEntry | null>
     `${CALYX_BACKEND_BASE_URL}${LEXICON_API_BASE}/entries/${encodeURIComponent(slug)}`,
     { credentials: 'include', headers: { Accept: 'application/json' } },
   );
-  if (response.status === 404) return null;
+  if (response.status === 404) {
+    const error = await response.json() as { detail?: { code?: string } };
+    if (error?.detail?.code === 'LEXICON_APPROVED_ENTRY_NOT_FOUND') return null;
+  }
   if (!response.ok) throw new Error(`Canonical lexicon entry API ${response.status}`);
   const payload = (await response.json()) as { entry: LexiconEntry };
   return payload.entry;

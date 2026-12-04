@@ -248,7 +248,7 @@ describe('getEntry', () => {
   });
 
   it('falls back to the local Famous record on a clean 404 without loading the bulk list', async () => {
-    const fetchMock = vi.fn().mockResolvedValueOnce(response(404, { code: 'LEXICON_APPROVED_ENTRY_NOT_FOUND' }));
+    const fetchMock = vi.fn().mockResolvedValueOnce(response(404, { detail: { code: 'LEXICON_APPROVED_ENTRY_NOT_FOUND' } }));
     vi.stubGlobal('fetch', fetchMock);
 
     const entry = await getEntry('resupination');
@@ -259,12 +259,27 @@ describe('getEntry', () => {
   });
 
   it('returns undefined for a slug that exists in neither canonical nor the fallback', async () => {
-    const fetchMock = vi.fn().mockResolvedValueOnce(response(404, { code: 'LEXICON_APPROVED_ENTRY_NOT_FOUND' }));
+    const fetchMock = vi.fn().mockResolvedValueOnce(response(404, { detail: { code: 'LEXICON_APPROVED_ENTRY_NOT_FOUND' } }));
     vi.stubGlobal('fetch', fetchMock);
 
     const entry = await getEntry('definitely-not-a-real-slug-xyz');
 
     expect(entry).toBeUndefined();
+  });
+
+  it('recovers a canonical entry through search when the direct route is missing', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(response(404, { detail: 'Not Found' }))
+      .mockResolvedValueOnce(response(200, {
+        entries: [{ id: 'canonical-pollinium', slug: 'pollinium', preferred_term: 'Pollinium' }],
+      }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const entry = await getEntry('pollinium');
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(String(fetchMock.mock.calls[1][0])).toContain('/api/lexicon/search?q=pollinium');
+    expect(entry?.id).toBe('canonical-pollinium');
   });
 
   it('falls back to the bulk list lookup on a network/server error, not just a 404', async () => {
