@@ -91,7 +91,7 @@ const ContinuumWeb: React.FC = () => {
           <div className="rounded-2xl border border-white/10 bg-black/15 p-5">
             <button
               type="button"
-              aria-label={`Open the ${genus} genus page`}
+              id="featured-taxon-action"
               onClick={() => navigate(`/genus/${encodeURIComponent(genus)}`)}
               className="flex w-full items-center gap-4 rounded-xl border border-[#d4b34a]/35 bg-[#d4b34a]/10 p-4 text-left hover:bg-[#d4b34a]/15"
             >
