@@ -259,29 +259,45 @@ it('stops rotating while the tab is hidden and gives a full dwell on return', ()
   visibility.mockRestore();
 });
 
-it('reads the next page before the visible window needs it and warms the photograph that enters next', async () => {
-  const epithets = ['alba', 'bella', 'caudata', 'densa', 'exigua', 'flava', 'gracilis', 'hirtzii', 'ignea', 'jucunda'];
+const thirty = Array.from({ length: 30 }, (_, i) => `sp${String.fromCharCode(97 + Math.floor(i / 10))}${String.fromCharCode(97 + (i % 10))}`);
+const threePages = (cursors: (string | null)[]) => vi.fn(async (url: string) => {
+  const cursor = new URL(url).searchParams.get('cursor');
+  cursors.push(cursor);
+  const start = cursor === null ? 0 : cursor === 'p2' ? 10 : 20;
+  return page(thirty.slice(start, start + 10).map((name, i) => returned(name, start + i + 1)), start === 0 ? 'p2' : start === 10 ? 'p3' : null);
+});
+
+it('keeps exactly one page beyond the visible window: no more at rest, the next one as soon as the window moves', async () => {
   daily.continuum!.media.items = [];
   const cursors: (string | null)[] = [];
-  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
-    const cursor = new URL(url).searchParams.get('cursor');
-    cursors.push(cursor);
-    return cursor === null ? page(epithets.map((name, i) => returned(name, i + 1)), 'second')
-      : page(['kimballiana', 'lenta'].map((name, i) => returned(name, 11 + i)), null);
-  }));
-  const warmed: string[] = [];
-  vi.stubGlobal('Image', class { onerror: (() => void) | null = null; set src(value: string) { warmed.push(value); } });
+  vi.stubGlobal('fetch', threePages(cursors));
   render(); await settle();
-  // The first page already fills the hero and nine tiles; the second was read ahead of need.
+  // Hero and nine tiles come from page one. Page two is held in reserve; page three is not read yet.
   expect(host.querySelectorAll('.recovery-species-grid button')).toHaveLength(9);
-  expect(cursors).toEqual([null, 'second']);
+  expect(cursors).toEqual([null, 'p2']);
   expect(host.textContent).not.toContain('Continue searching for photographs');
-  expect(warmed).toEqual(['https://example.org/kimballiana.jpg']);
-  await act(async () => { await vi.advanceTimersByTimeAsync(45_000); });
-  expect(host.querySelector('figure img')?.getAttribute('alt')).toBe('Masdevallia bella');
-  expect(host.querySelector('[aria-label="Open dossier for Masdevallia kimballiana"]')).not.toBeNull();
-  expect(warmed).toEqual(['https://example.org/kimballiana.jpg', 'https://example.org/lenta.jpg']);
-  expect(cursors).toEqual([null, 'second']);
+  // One advance uses one photograph of the reserve, so the next page is read now, long before
+  // the window would run short (which is when the previous behaviour read it).
+  await act(async () => { await vi.advanceTimersByTimeAsync(45_000); }); await settle();
+  expect(host.querySelector('figure img')?.getAttribute('alt')).toBe(`Masdevallia ${thirty[1]}`);
+  expect(cursors).toEqual([null, 'p2', 'p3']);
+  expect(host.querySelectorAll('.recovery-species-grid button')).toHaveLength(9);
+});
+
+it('warms the photograph that enters next and never shows one whose warm-up failed', async () => {
+  daily.continuum!.media.items = [];
+  vi.stubGlobal('fetch', threePages([]));
+  const warmed: { url: string; fail: () => void }[] = [];
+  vi.stubGlobal('Image', class { onerror: (() => void) | null = null; set src(url: string) { warmed.push({ url, fail: () => this.onerror?.() }); } });
+  render(); await settle();
+  // The eleventh photograph is the one that enters the window on the next advance.
+  expect(warmed.map(entry => entry.url)).toEqual([`https://example.org/${thirty[10]}.jpg`]);
+  act(() => warmed[0].fail()); await settle();
+  expect(warmed.map(entry => entry.url)).toEqual([`https://example.org/${thirty[10]}.jpg`, `https://example.org/${thirty[11]}.jpg`]);
+  await act(async () => { await vi.advanceTimersByTimeAsync(45_000); }); await settle();
+  expect(host.querySelector(`[aria-label="Open dossier for Masdevallia ${thirty[10]}"]`)).toBeNull();
+  expect(host.querySelector(`[aria-label="Open dossier for Masdevallia ${thirty[11]}"]`)).not.toBeNull();
+  expect(host.textContent).not.toContain(`Photographer ${thirty[10]}`);
 });
 
 it('never shows a photograph without its source and licence, and says so when the photographer is not supplied', async () => {

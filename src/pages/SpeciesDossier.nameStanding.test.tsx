@@ -185,7 +185,18 @@ describe('species dossier name standing without a linked name', () => {
     renderPage('/species/18346');
     const standing = await screen.findByTestId('dossier-name-standing');
     expect(standing.getAttribute('data-name-standing')).toBe('synonym');
+    expect(standing.textContent).toContain('The name on the public record for this page, Cattleya vetus, is recorded as a synonym of it.');
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Cattleya labiata');
     expect(document.body.textContent).not.toContain('Fixture auth.');
+  });
+});
+
+describe('species dossier name standing with nothing to compare', () => {
+  it('still names the accepted name when there is no linked name and no public record', async () => {
+    mocks.fetchSpeciesDossier.mockResolvedValue({ ...dossier([]), identity: { ...dossier([]).identity, display_name: '' } });
+    renderPage('/species/18346');
+    const standing = await screen.findByTestId('dossier-name-standing');
+    expect(standing.getAttribute('data-name-standing')).toBe('accepted');
+    expect(standing.textContent).toContain('Accepted name: Cattleya labiata.');
   });
 });

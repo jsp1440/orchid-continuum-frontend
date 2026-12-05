@@ -15,7 +15,12 @@ import { expect, test, type Page, type TestInfo } from '@playwright/test';
  * Set E2E_EVIDENCE_DIR to also write the screenshots to a directory.
  */
 const FIXTURE_SOURCE = 'Test fixture; not scientific evidence';
-const EPITHETS = ['alba', 'bella', 'caudata', 'vetus', 'incerta', 'flava', 'gracilis', 'hirtzii', 'ignea', 'jucunda', 'kimballiana', 'lenta'];
+const EPITHETS = [
+  'alba', 'bella', 'caudata', 'vetus', 'incerta', 'flava', 'gracilis', 'hirtzii', 'ignea', 'jucunda',
+  'kimballiana', 'lenta', 'mira', 'nitida', 'ornata', 'pulchra', 'rosea', 'similis', 'tenuis', 'undulata',
+  'valida', 'xanthina', 'zebrina', 'aurea', 'brevis', 'candida', 'dura', 'elata', 'fusca', 'glauca',
+];
+const PAGE_CURSORS = [null, 'fixture-page-2', 'fixture-page-3'];
 const SIZES = [
   { label: 'desktop', viewport: { width: 1440, height: 900 } },
   { label: 'ipad', viewport: { width: 820, height: 1180 } },
@@ -78,8 +83,8 @@ async function serveFixtures(page: Page, pageCursors: (string | null)[], dossier
     const rows = EPITHETS.map((epithet, index) => photoRow(genus, epithet, index));
     return route.fulfill({ json: {
       schema: 'oc.featured-genus.species-photo-page.v1', accepted_genus: genus,
-      items: cursor === null ? rows.slice(0, 10) : rows.slice(10),
-      page: { limit: 10, next_cursor: cursor === null ? 'fixture-page-2' : null },
+      items: rows.slice(PAGE_CURSORS.indexOf(cursor) * 10, PAGE_CURSORS.indexOf(cursor) * 10 + 10),
+      page: { limit: 10, next_cursor: PAGE_CURSORS[PAGE_CURSORS.indexOf(cursor) + 1] ?? null },
     } });
   });
   await page.route('**/api/species/**', route => route.fulfill({ status: 404, json: { detail: 'Fixture: no public record.' } }));
@@ -138,9 +143,23 @@ for (const size of SIZES) {
       for (const credit of await tiles.locator('small').allInnerTexts()) {
         expect(credit).toMatch(new RegExp(`^Fixture photographer \\w+ · ${FIXTURE_SOURCE} · CC BY 4\\.0$`));
       }
-      // The first page fills the window; the next page is read before it is needed.
+      // The first page fills the window and exactly one more page is held in reserve.
       await expect.poll(() => pageCursors).toEqual([null, 'fixture-page-2']);
       await expect(exhibit.getByText('Continue searching for photographs')).toHaveCount(0);
+
+      // Start the dwell at a known moment. While the page loads, the exhibit's visibility and so
+      // its timer can restart as the layout settles; counting 45 s from page load is a race.
+      await expect.poll(() => exhibit.locator('img').evaluateAll(images => images.every(image => (image as HTMLImageElement).complete))).toBe(true);
+      await expect.poll(async () => {
+        const first = await page.evaluate(() => window.scrollY);
+        await page.waitForTimeout(150);
+        return first === await page.evaluate(() => window.scrollY);
+      }).toBe(true);
+      expect(pageCursors).toEqual([null, 'fixture-page-2']);
+      // Freeze page time so only runFor moves it, then restart the dwell.
+      await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1_000));
+      await setHidden(page, true);
+      await setHidden(page, false);
 
       // Advances once per dwell.
       await page.clock.runFor(44_000);
@@ -149,7 +168,8 @@ for (const size of SIZES) {
       await expect(hero).toHaveAttribute('alt', `${genus} bella`);
       await expect(tiles).toHaveCount(9);
       await expect(exhibit.getByRole('link', { name: `Open dossier for ${genus} kimballiana` })).toBeVisible();
-      expect(pageCursors).toEqual([null, 'fixture-page-2']);
+      // The window moved by one, so the reserve is topped up now, not when the window runs short.
+      await expect.poll(() => pageCursors).toEqual([null, 'fixture-page-2', 'fixture-page-3']);
 
       // A hidden tab stops the rotation; returning gives a full dwell.
       await setHidden(page, true);
@@ -166,6 +186,7 @@ for (const size of SIZES) {
       await expect(exhibit).toContainText('Automatic rotation is off for reduced motion.');
       await page.clock.runFor(180_000);
       await expect(hero).toHaveAttribute('alt', `${genus} caudata`);
+      await page.clock.resume();
       await exhibit.scrollIntoViewIfNeeded();
       await capture(page, testInfo, `${size.label}-1-featured-genus`);
 

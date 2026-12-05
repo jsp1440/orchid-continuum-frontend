@@ -323,11 +323,15 @@ const SpeciesDossier: React.FC = () => {
     linkedName ||
     decodeURIComponent(taxonomyId);
 
+  // The name this page was reached under: the link's name, else the public record's own name.
+  // With neither there is nothing to compare, and the dossier's accepted name stands alone.
+  const followedName =
+    linkedName || subjectData?.canonical_name || subjectData?.scientific_name || null;
   // The accepted name and any synonym come from the dossier's own identity record. A name
   // the visitor followed that the record lists as a synonym is shown as a synonym.
   const nameStanding =
     dossier && !dossierError && !subjectConflict
-      ? dossierNameStanding(dossier, linkedName || name)
+      ? dossierNameStanding(dossier, followedName)
       : ({ kind: 'unconfirmed' } as const);
   const headingName = nameStanding.kind === 'synonym' ? nameStanding.acceptedName : name;
   const dossierNextSteps = [
@@ -474,7 +478,8 @@ const SpeciesDossier: React.FC = () => {
                   >
                     {nameStanding.kind === 'synonym' ? (
                       <>
-                        Accepted name: <i>{nameStanding.acceptedName}</i>. The name you followed,{' '}
+                        Accepted name: <i>{nameStanding.acceptedName}</i>.{' '}
+                        {linkedName ? 'The name you followed' : 'The name on the public record for this page'},{' '}
                         <i>{nameStanding.followedName}</i>, is recorded as a synonym of it.
                       </>
                     ) : (

@@ -17,7 +17,9 @@ import type { FeaturedSelectionFrame } from './featuredSelectionContract';
  * default below, because the page route this client reads carries no cadence.
  * `oc.featured-genus.selection.v1` (read by `featuredSelectionContract.ts`) makes
  * all three server decisions, but its producer is not mounted on a route. When it
- * is, pass its frame to `featuredRotation` and the server's slot length applies.
+ * is, the contract's rule is to render the frame the server returns and refetch at
+ * `rotation.slot_ends_epoch_seconds`, not to advance species on a client timer;
+ * `featuredRotation(frame)` then reports the server's slot length for the refetch.
  */
 export const FEATURED_PHOTO_PAGE_SCHEMA = 'oc.featured-genus.species-photo-page.v1';
 export const FEATURED_PHOTO_PAGE_SIZE = 10;

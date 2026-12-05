@@ -7,7 +7,8 @@ import { useDailyGenus } from '@/lib/dailyGenusContext';
 import { featuredTaxonCalyxHref, featuredTaxonGenusProfileHref, featuredTaxonMatrixHref } from '@/lib/featuredTaxonNavigation';
 import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion';
 import { speciesPageHrefForMedia } from '@/lib/speciesDossier';
-import JourneyState, { journeyStateForFailure } from '@/components/journey/JourneyState';
+import JourneyState from '@/components/journey/JourneyState';
+import { journeyStateForFailure } from '@/components/journey/journeyStates';
 import '@/components/journey/journey-state.css';
 import { featuredRotation, FEATURED_WINDOW_SIZE } from './featuredPhotoPages';
 import { useRotationSchedule } from './useRotationSchedule';
@@ -63,7 +64,14 @@ function GenusGallery({ genus, continuum, continuumStatus }: ReturnType<typeof u
     }
   }, [pendingNext, items.length, index, selectIndex, canWrap]);
   useEffect(() => {
-    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting), { threshold: 0.25 });
+    // Visible when a quarter of the exhibit is on screen, or the exhibit fills a quarter of the
+    // screen. On a phone the exhibit is taller than the viewport, so its own ratio alone sits
+    // close to the threshold and flips while the layout settles, restarting the dwell each time.
+    const observer = new IntersectionObserver(([entry]) => {
+      const viewport = entry.rootBounds?.height ?? window.innerHeight;
+      setVisible(entry.isIntersecting && ((entry.intersectionRatio ?? 1) >= 0.25
+        || (entry.intersectionRect?.height ?? 0) >= viewport * 0.25));
+    }, { threshold: Array.from({ length: 21 }, (_, step) => step / 20) });
     if (section.current) observer.observe(section.current);
     return () => observer.disconnect();
   }, []);

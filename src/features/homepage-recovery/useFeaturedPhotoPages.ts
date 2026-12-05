@@ -51,9 +51,13 @@ export function useFeaturedPhotoPages(genus: string, fallback: GenusMediaItem[],
   const selectedIndex = selection.name === null ? -1 : items.findIndex(item => featuredSpeciesLabel(item.scientific_name).toLowerCase() === selection.name);
   const index = selectedIndex >= 0 ? selectedIndex : Math.min(selection.index, Math.max(0, items.length - 1));
   const needsPage = items.length < index + FEATURED_WINDOW_SIZE;
-  // Read the page behind the visible window before it is shown, so an advance
-  // never waits on the network. The same page budget bounds it.
-  const wantsPage = items.length < index + FEATURED_WINDOW_SIZE + FEATURED_PHOTO_PAGE_SIZE;
+  // Keep one page beyond the visible window, so an advance never waits on the
+  // network. The decision is made only on photographs already applied from every
+  // page read so far (`applied`): judged a render earlier, a page that has just
+  // arrived looks like an empty gallery and triggers a read that is not needed.
+  // The same page budget bounds it.
+  const applied = pages === appliedPages;
+  const wantsPage = applied && items.length < index + FEATURED_WINDOW_SIZE + FEATURED_PHOTO_PAGE_SIZE;
   const { hasNextPage, isFetching, isError, fetchNextPage } = query;
   useEffect(() => {
     if (visible && wantsPage && hasNextPage && !isFetching && !isError && !repeated && count < budget) {
