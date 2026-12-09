@@ -13,6 +13,7 @@ import { RootErrorBoundary } from "@/components/RootErrorBoundary";
 import AtlasAwareCalyxRoute from "@/components/calyx/AtlasAwareCalyxRoute";
 import LexiconAppLayout from "@/features/lexicon/LexiconAppLayout";
 
+import PublicLiteratureResearch from "./pages/PublicLiteratureResearch";
 import PublicKnowledgeGraph from "./pages/PublicKnowledgeGraph";
 import Index from "./pages/Index";
 import NotFound from "./pages/NotFound";
@@ -154,6 +155,7 @@ const App = () => (
                   <Route path="/mycorrhizae/:taxa" element={<MycorrhizaProfile />} />
                   <Route path="/gallery" element={<Gallery />} />
                   <Route path="/climate" element={<Climate />} />
+                  <Route path="/research/literature-extraction" element={<PublicLiteratureResearch />} />
                   <Route path="/knowledge-graph" element={<PublicKnowledgeGraph />} />
                   <Route path="/intelligence-graph" element={<IntelligenceGraph />} />
                   <Route path="/knowledge" element={<IntelligenceGraph />} />
