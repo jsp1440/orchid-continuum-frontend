@@ -54,6 +54,7 @@ export default function LiteratureReviewCard() {
                 value={draft}
                 onChange={setDraft}
                 state={identity.state}
+                currentClass={load.item.evidence_class?.value ?? null}
                 onSubmit={(input) => identity.submit((token, website) => submitCardReview(token, load.item, input, website))}
               />
               {DRAFT_STATUS_LABEL[status] ? <p className="text-xs text-white/40">{DRAFT_STATUS_LABEL[status]}</p> : null}
