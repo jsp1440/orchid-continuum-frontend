@@ -86,9 +86,10 @@ export function VendorLabelDemo() {
               <option value="2026-11-30">2026-11-30 (already expired, to see a refusal)</option>
             </select>
           </label>
-          <p className="text-xs text-muted-foreground">
-            The code&rsquo;s last six characters are an integrity check that catches typing errors and edits. In this demo it is
-            computed in the browser, so it is not a signature; real vendor labels must be signed on the server.
+          <p className="text-xs text-muted-foreground" data-testid="vendor-label-verification-note">
+            In live mode, vendor labels are signed on the server with a key that never leaves it, and every scan is verified on
+            the server by the same plant resolver used for all labels. This demo runs without a server: its last six characters
+            are a check computed in your browser, which catches typing errors and edits but is not a signature.
           </p>
           <div className="flex flex-wrap gap-2">
             <button type="button" className={primary} onClick={() => window.print()}>Print label</button>
@@ -148,6 +149,11 @@ export function ScanEntry({ demo }: { demo: boolean }) {
         </label>
         <button type="submit" className={primary} disabled={!value.trim()}>Find plant</button>
       </form>
+      <p className="text-xs text-muted-foreground" data-testid="scan-entry-verification-note">
+        {demo
+          ? 'Demo codes are checked in your browser against synthetic plants only. In live mode, the server verifies every code.'
+          : 'The server verifies every code, including signed vendor labels, before it shows a plant.'}
+      </p>
       {demo && (
         <p className="text-sm">
           No label yet? <Link className="underline" to={`/conservatory/labels?demo=${VENDOR_DEMO}`}>Generate a synthetic vendor label</Link>.

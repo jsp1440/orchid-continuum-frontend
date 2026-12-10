@@ -115,16 +115,33 @@ describe("vendor label demo", () => {
     expect(byTestId("vendor-scan-resolved")).not.toBeNull();
   });
 
-  it("leaves the live scan route on the live resolver", async () => {
-    await mount(`/conservatory/scan/${valid}`);
+  it("tells the reader that live labels are signed and verified on the server", async () => {
+    await mount("/conservatory/labels?demo=vendor");
+    const note = byTestId("vendor-label-verification-note")?.textContent ?? "";
+    expect(note).toMatch(/In live mode, vendor labels are signed on the server/);
+    expect(note).toMatch(/verified on the server/);
+    expect(note).toMatch(/not a signature/);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("leaves the live scan route on the existing resolver path only", async () => {
+    const signed = "OCV1.SV1.OC-2026-0001.20271231.AAAAAAAAAAAAAAAAAAAAAAAAAA";
+    await mount(`/conservatory/scan/${signed}`);
     expect(byTestId("vendor-scan-resolved")).toBeNull();
     expect(byTestId("synthetic-demo-banner")).toBeNull();
+    const urls = fetchSpy.mock.calls.map((call) => String((call as unknown[])[0]));
+    expect(urls.length).toBeGreaterThan(0);
+    for (const url of urls) {
+      expect(url).toBe(`https://calyx.example.test/api/conservatory/resolve/${encodeURIComponent(signed)}`);
+    }
   });
 
   it("offers manual entry on the live route without the demo label", async () => {
     await mount("/conservatory/scan");
     expect(byTestId("scan-entry")).not.toBeNull();
     expect(byTestId("synthetic-demo-banner")).toBeNull();
+    expect(byTestId("scan-entry-verification-note")?.textContent).toMatch(/The server verifies every code/);
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 });
 
