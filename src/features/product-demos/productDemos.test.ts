@@ -240,7 +240,7 @@ describe('demo source stays offline (NO_API_MODE)', () => {
   ];
 
   it('makes no network or model call', () => {
-    expect(files.length).toBe(10);
+    expect(files.length).toBe(14);
     for (const file of files) {
       const source = readFileSync(file, 'utf8');
       expect(source, file).not.toMatch(/\bfetch\(|XMLHttpRequest|axios|WebSocket|sendBeacon|@\/lib\/api|supabase|openai|anthropic/i);
