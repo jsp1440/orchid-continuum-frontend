@@ -9,6 +9,7 @@ import {
   speciesPageHrefForMedia,
   type DossierSubjectResolution,
 } from '@/lib/speciesDossier';
+import { publicKnowledgeGraphHref } from '@/lib/knowledgeGraph';
 
 /**
  * The supporting evidence for a species Calyx was opened on, read without a
@@ -54,6 +55,8 @@ export default function SpeciesArrivalEvidence({ taxon }: { taxon: string }) {
   }, [taxon, attempt]);
 
   const resolution = state?.taxon === taxon ? state.resolution : null;
+  const genus = taxon.split(' ', 1)[0];
+  const graphHref = publicKnowledgeGraphHref(genus);
   const retry = () => {
     setState(null);
     setAttempt((n) => n + 1);
@@ -87,20 +90,33 @@ export default function SpeciesArrivalEvidence({ taxon }: { taxon: string }) {
               </Link>
             </p>
             <EvidenceManifestPanel dossier={resolution.dossier} />
+            {graphHref ? (
+              <p className="text-xs" data-testid="calyx-species-evidence-graph">
+                <Link
+                  className="underline underline-offset-4"
+                  to={graphHref}
+                  data-testid="calyx-species-evidence-graph-link"
+                >
+                  See how {genus} is connected in the public Knowledge Graph
+                </Link>{' '}
+                (genus level: published graph relationships and their sources; counts are not a measure of
+                what is known).
+              </p>
+            ) : null}
           </>
         ) : resolution.state === 'ambiguous' ? (
           <JourneyState
             kind="withheld"
             testId="calyx-species-evidence-ambiguous"
             detail="More than one taxon carries this name. No evidence is shown until the species is chosen on its dossier."
-            actions={[{ label: 'Search species', to: `/species?genus=${encodeURIComponent(taxon.split(' ', 1)[0])}` }]}
+            actions={[{ label: 'Search species', to: `/species?genus=${encodeURIComponent(genus)}` }]}
           />
         ) : resolution.state === 'unconfirmed' ? (
           <JourneyState
             kind="absent"
             testId="calyx-species-evidence-unconfirmed"
             detail="No evidence dossier is recorded under this exact name. A related or similarly named taxon is not shown in its place."
-            actions={[{ label: 'Search species', to: `/species?genus=${encodeURIComponent(taxon.split(' ', 1)[0])}` }]}
+            actions={[{ label: 'Search species', to: `/species?genus=${encodeURIComponent(genus)}` }]}
           />
         ) : resolution.state === 'permission_required' ? (
           <JourneyState

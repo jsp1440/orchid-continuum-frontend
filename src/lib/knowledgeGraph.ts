@@ -194,3 +194,26 @@ export async function fetchGenusGraphEvidence(
     return { status: 'unavailable' };
   }
 }
+
+/** The public Knowledge Graph explorer path. */
+export const PUBLIC_KNOWLEDGE_GRAPH_PATH = '/knowledge-graph';
+const EXPLORER_GENUS = /^[A-Z][a-z]{1,79}$/;
+
+/**
+ * Open the public Knowledge Graph explorer on a genus. Only a bounded genus
+ * name crosses; the explorer reads the governed public genus traversal, which
+ * is privacy-projected server-side.
+ */
+export function publicKnowledgeGraphHref(genus: string): string | null {
+  const name = genus.trim();
+  if (!EXPLORER_GENUS.test(name)) return null;
+  return `${PUBLIC_KNOWLEDGE_GRAPH_PATH}?${new URLSearchParams({ genus: name })}`;
+}
+
+/** The genus a `/knowledge-graph?genus=` link asks for, or null. */
+export function knowledgeGraphGenusFromSearch(search: string | URLSearchParams): string | null {
+  const params = typeof search === 'string' ? new URLSearchParams(search) : search;
+  if (params.getAll('genus').length !== 1) return null;
+  const genus = params.get('genus')?.trim() ?? '';
+  return EXPLORER_GENUS.test(genus) ? genus : null;
+}

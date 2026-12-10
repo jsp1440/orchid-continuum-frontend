@@ -3,7 +3,13 @@
  * The visitor journey, walked through the real pages:
  *
  *   Featured Genus → Species Dossier (Species Intelligence) → Atlas scoped to the
- *   species → Calyx with the species carried → supporting evidence with provenance.
+ *   species → Calyx with the species carried → supporting evidence with provenance
+ *   → the genus in the public Knowledge Graph explorer.
+ *
+ * Research Station (`/research`) is members-only (ProtectedRoute; frontend
+ * #786/#863): the dossier's "Continue in Research" link is checked, and its
+ * route is checked to be router-authenticated, but an anonymous visitor is not
+ * walked through it.
  *
  * Every backend response comes from
  * `src/test/fixtures/species-journey/phalaenopsis-amabilis.json`, which the
@@ -71,6 +77,8 @@ vi.mock('@/components/orchid/Navbar', () => ({ default: () => null }));
 vi.mock('@/components/orchid/Footer', () => ({ default: () => null }));
 vi.mock('@/components/atlas/AtlasDebugPanel', () => ({ default: () => null }));
 vi.mock('@/components/atlas/GrandTour', () => ({ default: () => null }));
+// The network canvas (Cytoscape) reads a fixed showcase node, not the journey's genus.
+vi.mock('@/components/orchid/PublicTraversalExplorer', () => ({ default: () => null }));
 vi.mock('@/components/atlas/LiveAtlasMap', () => ({
   default: ({ points }: { points: Array<{ id: string; lat: number; lng: number; locality?: string }> }) => (
     <ul data-testid="atlas-map-points">
@@ -87,6 +95,7 @@ const { default: FeaturedGenusExperience } = await import('@/features/homepage-r
 const { default: SpeciesDossier } = await import('@/pages/SpeciesDossier');
 const { default: Atlas } = await import('@/pages/Atlas');
 const { default: AtlasAwareCalyxRoute } = await import('@/components/calyx/AtlasAwareCalyxRoute');
+const { default: PublicKnowledgeGraph } = await import('@/pages/PublicKnowledgeGraph');
 const { AtlasFilterProvider } = await import('@/contexts/AtlasFilterContext');
 
 const photo: GenusMediaItem = {
@@ -158,6 +167,7 @@ function renderJourney() {
             <Route path="/species" element={<p>Species search</p>} />
             <Route path="/atlas" element={<Atlas />} />
             <Route path="/calyx" element={<AtlasAwareCalyxRoute />} />
+            <Route path="/knowledge-graph" element={<PublicKnowledgeGraph />} />
           </Routes>
         </AtlasFilterProvider>
       </MemoryRouter>
@@ -211,6 +221,14 @@ describe('Featured Genus → Species Dossier → Atlas → Calyx → evidence', 
     await waitFor(() => expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(SPECIES));
     const dossierManifest = await screen.findByTestId('dossier-evidence-manifest');
     await waitFor(() => expect(within(dossierManifest).getAllByTestId('manifest-source').length).toBe(4));
+
+    // Research Station is a members' workspace: the dossier offers it, and its
+    // route is protected rather than silently public.
+    const researchLink = screen.getByRole('link', { name: /Continue in Research/i });
+    const researchPath = new URL(researchLink.getAttribute('href')!, 'https://oc.test').pathname;
+    expect(researchPath).toBe('/research');
+    expect(ROUTE_ACCESS_POLICY.get(routePatternFor(researchPath)!)).toBe('router-authenticated');
+    expect(new URL(researchLink.getAttribute('href')!, 'https://oc.test').searchParams.get('context_is_evidence')).toBe('false');
 
     const atlasLink = screen.getByRole('link', { name: /View on Atlas/i });
     expect(atlasLink.getAttribute('href')).toBe('/atlas?species=Phalaenopsis+amabilis');
@@ -307,9 +325,21 @@ describe('Featured Genus → Species Dossier → Atlas → Calyx → evidence', 
     const dossierBack = within(evidence).getByTestId('calyx-species-evidence-dossier-link');
     expect(dossierBack.getAttribute('href')).toBe('/species/Phalaenopsis%20amabilis?name=Phalaenopsis%20amabilis&dossierCandidate=101');
 
+    // 6. The genus in the public Knowledge Graph: the explorer opens on the
+    // carried genus and reads the governed public traversal, showing counts and
+    // the genus-to-species links with their graph edge and source record.
+    const graphLink = within(evidence).getByTestId('calyx-species-evidence-graph-link');
+    expect(graphLink.getAttribute('href')).toBe('/knowledge-graph?genus=Phalaenopsis');
+    fireEvent.click(graphLink);
+    await screen.findByRole('heading', { name: `Connected evidence for ${GENUS}` });
+    const speciesLink = await screen.findByRole('link', { name: SPECIES });
+    expect(speciesLink.getAttribute('href')).toBe('/species/Phalaenopsis%20amabilis');
+    expect(speciesLink.parentElement?.textContent).toMatch(/Graph edge 8001 · taxonomy_species record 101/);
+    expect(requests.some((url) => url.includes('/api/knowledge-graph/genus/Phalaenopsis?depth=2&limit=500&offset=0'))).toBe(true);
+
     // Every step was a public route, classified as such.
     const steps = [...new Set(visited.map((entry) => new URL(entry, 'https://oc.test').pathname))];
-    expect(steps).toEqual(['/homepage-recovery-preview', '/species/Phalaenopsis%20amabilis', '/atlas', '/calyx']);
+    expect(steps).toEqual(['/homepage-recovery-preview', '/species/Phalaenopsis%20amabilis', '/atlas', '/calyx', '/knowledge-graph']);
     for (const step of steps) {
       const pattern = routePatternFor(decodeURIComponent(step));
       expect(pattern, step).toBeDefined();

@@ -664,14 +664,14 @@
             "elevation_band_m": null,
             "genus": "Phalaenopsis",
             "id": "503",
-            "iucn_code": "VU",
+            "iucn_code": "EN",
             "location": {
-              "cell_deg": 0.25,
-              "cell_km": 28,
-              "cell_lat": -6.125,
-              "cell_lng": 106.875,
+              "cell_deg": 0.5,
+              "cell_km": 56,
+              "cell_lat": -6.25,
+              "cell_lng": 106.75,
               "generalised": true,
-              "notice": "Location generalised to about 28 km because this taxon is assessed as threatened (VU); precise sites are withheld to reduce collection risk.",
+              "notice": "Location generalised to about 56 km because this taxon is assessed as threatened (EN); precise sites are withheld to reduce collection risk.",
               "reason": "iucn-threatened"
             },
             "media_url": null,
@@ -684,7 +684,7 @@
             "species": "amabilis",
             "species_id": null,
             "taxonomy_id": "101",
-            "threat_tier": "VU",
+            "threat_tier": "EN",
             "verified": null,
             "year": 2001
           },
@@ -824,6 +824,195 @@
       "path": "/api/calyx/speak/conversations",
       "query": {},
       "status": 401
+    },
+    {
+      "body": {
+        "data_gaps": [
+          "media",
+          "occurrences",
+          "geography",
+          "habitat",
+          "climate",
+          "elevation",
+          "glossary",
+          "literature",
+          "evidence",
+          "pollinators",
+          "mycorrhiza",
+          "conservation",
+          "molecular",
+          "research",
+          "education",
+          "anatomy",
+          "physiology",
+          "development",
+          "phenotype",
+          "environment",
+          "cultivation",
+          "biotic_interactions",
+          "causal_reasoning"
+        ],
+        "domain_coverage": {
+          "taxonomy": {
+            "edges": 2,
+            "nodes": 2
+          },
+          "traits": {
+            "edges": 1,
+            "nodes": 1
+          }
+        },
+        "edge_types": [
+          "genus_contains_species",
+          "has_trait"
+        ],
+        "edges": [
+          {
+            "confidence": {
+              "label": "high",
+              "score": 1.0
+            },
+            "edge_type": "genus_contains_species",
+            "evidence_class": "curated",
+            "from": 7001,
+            "id": 8001,
+            "payload": {},
+            "provenance": {
+              "rule_name": "taxonomy_rule",
+              "source_pk": "101",
+              "source_table": "public.taxonomy_species"
+            },
+            "to": 7101
+          },
+          {
+            "confidence": {
+              "label": "high",
+              "score": 1.0
+            },
+            "edge_type": "genus_contains_species",
+            "evidence_class": "curated",
+            "from": 7001,
+            "id": 8002,
+            "payload": {},
+            "provenance": {
+              "rule_name": "taxonomy_rule",
+              "source_pk": "102",
+              "source_table": "public.taxonomy_species"
+            },
+            "to": 7102
+          },
+          {
+            "confidence": {
+              "label": "high",
+              "score": 0.9
+            },
+            "edge_type": "has_trait",
+            "evidence_class": "normalized",
+            "from": 7101,
+            "id": 8003,
+            "payload": {},
+            "provenance": {
+              "rule_name": "traits_build",
+              "source_pk": "t-epiphyte",
+              "source_table": "oc_views.trait_resolved_v4"
+            },
+            "to": 7201
+          }
+        ],
+        "filters": {
+          "edge_types": null,
+          "node_types": null
+        },
+        "focal_node": {
+          "canonical_key": "genus:70",
+          "confidence": {
+            "label": "high",
+            "score": 1.0
+          },
+          "evidence_class": "curated",
+          "id": 7001,
+          "label": "Phalaenopsis",
+          "node_type": "genus",
+          "payload": {},
+          "provenance": {
+            "source_pk": "70",
+            "source_table": "public.taxonomy_genus"
+          }
+        },
+        "graph": {
+          "depth": 2,
+          "edge_count": 3,
+          "node_count": 3
+        },
+        "node_types": [
+          "taxon",
+          "trait"
+        ],
+        "nodes": [
+          {
+            "canonical_key": "taxon:101",
+            "confidence": {
+              "label": "high",
+              "score": 1.0
+            },
+            "evidence_class": "curated",
+            "id": 7101,
+            "label": "Phalaenopsis amabilis",
+            "node_type": "taxon",
+            "payload": {},
+            "provenance": {
+              "source_pk": "101",
+              "source_table": "public.taxonomy_species"
+            }
+          },
+          {
+            "canonical_key": "taxon:102",
+            "confidence": {
+              "label": "high",
+              "score": 1.0
+            },
+            "evidence_class": "curated",
+            "id": 7102,
+            "label": "Phalaenopsis aphrodite",
+            "node_type": "taxon",
+            "payload": {},
+            "provenance": {
+              "source_pk": "102",
+              "source_table": "public.taxonomy_species"
+            }
+          },
+          {
+            "canonical_key": "trait:epiphyte",
+            "confidence": {
+              "label": "high",
+              "score": 0.9
+            },
+            "evidence_class": "normalized",
+            "id": 7201,
+            "label": "epiphyte",
+            "node_type": "trait",
+            "payload": {},
+            "provenance": {
+              "source_pk": "t-epiphyte",
+              "source_table": "oc_views.trait_resolved_v4"
+            }
+          }
+        ],
+        "pagination": {
+          "limit": 500,
+          "next_offset": null,
+          "offset": 0,
+          "truncated": false
+        }
+      },
+      "method": "GET",
+      "path": "/api/knowledge-graph/genus/Phalaenopsis",
+      "query": {
+        "depth": "2",
+        "limit": "500",
+        "offset": "0"
+      },
+      "status": 200
     }
   ],
   "fixture": "oc.species-journey.contract-fixture.v1",

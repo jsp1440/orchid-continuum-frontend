@@ -1,8 +1,9 @@
 import { lazy, Suspense, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import Navbar from '@/components/orchid/Navbar';
 import Footer from '@/components/orchid/Footer';
 import DailyGenusGraphEvidence from '@/components/orchid/DailyGenusGraphEvidence';
+import { knowledgeGraphGenusFromSearch } from '@/lib/knowledgeGraph';
 
 const PublicTraversalExplorer = lazy(() => import('@/components/orchid/PublicTraversalExplorer'));
 
@@ -18,8 +19,12 @@ const guide = [
 ];
 
 export default function PublicKnowledgeGraph() {
-  const [input, setInput] = useState('Cattleya');
-  const [genus, setGenus] = useState('Cattleya');
+  // A genus arriving from another page (`?genus=`) opens the explorer on it;
+  // anything that is not a bounded genus name falls back to the default.
+  const [searchParams] = useSearchParams();
+  const initialGenus = knowledgeGraphGenusFromSearch(searchParams) ?? 'Cattleya';
+  const [input, setInput] = useState(initialGenus);
+  const [genus, setGenus] = useState(initialGenus);
   function explore(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (input.trim()) setGenus(input.trim());
