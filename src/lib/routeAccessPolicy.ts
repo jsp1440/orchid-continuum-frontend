@@ -60,6 +60,9 @@ export const PUBLIC_ROUTE_PATTERNS = [
   '/university/applied-ai-data-science',
   '/classroom',
   '/education/judging-practice',
+  // Synthetic product demos with no personal data and no network calls.
+  '/demo/show-os',
+  '/demo/judge',
   '/culture/orchids-on-screen',
   '/classroom/investigation',
   '/org/:slug',
@@ -91,6 +94,9 @@ export const ROUTER_AUTHENTICATED_ROUTE_PATTERNS = [
   '/collection',
   '/field',
   '/conservatory/*',
+  // Synthetic demos shaped like member/volunteer rosters stay behind sign-in.
+  '/demo/society-crm',
+  '/demo/volunteers',
   '/research',
 ] as const;
 
