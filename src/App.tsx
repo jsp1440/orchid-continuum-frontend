@@ -44,6 +44,10 @@ import UniversityReviewerWorkspace from "./pages/UniversityReviewerWorkspace";
 import Classroom from "./pages/Classroom";
 import ScientificMethodLab from "./pages/ScientificMethodLab";
 import JudgingPractice from "./pages/JudgingPractice";
+import ShowOsDemo from "./pages/ShowOsDemo";
+import JudgeDemo from "./pages/JudgeDemo";
+import SocietyCrmDemo from "./pages/SocietyCrmDemo";
+import VolunteerDemo from "./pages/VolunteerDemo";
 import ScreenOrchids from "./pages/ScreenOrchids";
 import Societies from "./pages/Societies";
 import OrganizationProfile from "./pages/OrganizationProfile";
@@ -189,6 +193,11 @@ const App = () => (
                   <Route path="/university/review" element={<UniversityReviewerWorkspace />} />
                   <Route path="/classroom" element={<Classroom />} />
                   <Route path="/education/judging-practice" element={<JudgingPractice />} />
+                  {/* Calyx product demos: synthetic fixtures only, no network. Member/volunteer-shaped demos stay behind sign-in. */}
+                  <Route path="/demo/show-os" element={<ShowOsDemo />} />
+                  <Route path="/demo/judge" element={<JudgeDemo />} />
+                  <Route path="/demo/society-crm" element={<ProtectedRoute title="Society CRM demo · signed-in access" description="A synthetic demo of society membership administration. It is kept behind sign-in because the real roster holds personal data."><SocietyCrmDemo /></ProtectedRoute>} />
+                  <Route path="/demo/volunteers" element={<ProtectedRoute title="Volunteer Management demo · signed-in access" description="A synthetic demo of show shifts and check-in. It is kept behind sign-in because a real volunteer roster holds personal data."><VolunteerDemo /></ProtectedRoute>} />
                   <Route path="/culture/orchids-on-screen" element={<ScreenOrchids />} />
                   <Route path="/classroom/investigation" element={<ScientificMethodLab />} />
                   <Route path="/org/:slug" element={<OrganizationProfile />} />
