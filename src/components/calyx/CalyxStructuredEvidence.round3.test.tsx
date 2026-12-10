@@ -69,7 +69,7 @@ describe("round 3: every captured response of the new topics", () => {
     expect(own).not.toMatch(/taxon:|kg_node|graph node|edge_id|implied:|checklist_remark:/);
     expect(own).not.toMatch(/Hybrids of/);
     expect(own).not.toMatch(/seed parent|pollen parent|mother|father|maternal|paternal/i);
-    expect(container.querySelectorAll("a")).toHaveLength(0);
+    expect(container.querySelectorAll('[data-testid="calyx-structured-evidence"] a')).toHaveLength(0);
   });
 });
 

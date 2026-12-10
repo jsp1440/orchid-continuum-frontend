@@ -89,10 +89,10 @@ describe("single taxon, pollination", () => {
   it("links a DOI that has the DOI shape and nothing else", () => {
     show(evidenceOf("pollination-species"));
     click(button(/Cited interaction records/));
-    const links = Array.from(container.querySelectorAll("a"));
+    const links = Array.from(container.querySelectorAll('[data-testid="calyx-structured-evidence"] a'));
     expect(links.length).toBeGreaterThan(0);
     for (const a of links) expect(a.getAttribute("href")).toMatch(/^https:\/\/doi\.org\/10\.\d{4,9}\/\S+$/);
-    expect(container.innerHTML).not.toMatch(/href="(?!https:\/\/doi\.org\/)/);
+    expect(links.every((link) => link.getAttribute("href")?.startsWith("https://doi.org/"))).toBe(true);
   });
 
   it("does not link a malformed DOI and does not link URLs inside source text", () => {
@@ -101,7 +101,8 @@ describe("single taxon, pollination", () => {
     fixtureRecordAt(raw, "subjects", 0, "evidence", "relationships", 0).citation_text = "See https://evil.example/x";
     show(raw);
     click(button(/Cited interaction records/));
-    expect(container.querySelectorAll("a")).toHaveLength(Array.from(container.querySelectorAll("a")).filter((a) => a.getAttribute("href")?.startsWith("https://doi.org/10.")).length);
+    const links = Array.from(container.querySelectorAll('[data-testid="calyx-structured-evidence"] a'));
+    expect(links).toHaveLength(links.filter((a) => a.getAttribute("href")?.startsWith("https://doi.org/10.")).length);
     expect(text()).toContain("See https://evil.example/x");
     expect(text()).toContain("DOI javascript:alert(1)");
   });

@@ -1,6 +1,7 @@
 import { useId } from "react";
 
 import CalyxStructuredEvidence from "@/components/calyx/CalyxStructuredEvidence";
+import { speciesDossierAtlasHref } from "@/lib/speciesDossierAtlasNavigation";
 import {
   CALYX_EVIDENCE_ANSWER_HEADING,
   CALYX_EVIDENCE_SENTENCE_LIMIT,
@@ -221,6 +222,9 @@ export default function CalyxEvidencePanel({ evidence }: { evidence: CalyxEviden
   // a pollination line is off-topic whatever the flag holds (the backend also
   // sends `pollination_verified: false` on distribution and conservation turns).
   const showPollination = topics.length === 0 || topics.includes("pollination");
+  // This is a subject search, not a claim that the Atlas has a matching
+  // occurrence. Never put source records or locality material in the URL.
+  const atlasHref = evidence.species ? speciesDossierAtlasHref(evidence.species) : null;
 
   return (
     <section
@@ -280,6 +284,12 @@ export default function CalyxEvidencePanel({ evidence }: { evidence: CalyxEviden
           </dd>
         </div>
       </dl>
+      {atlasHref ? (
+        <p className="mt-2 text-xs leading-5">
+          <a className="underline underline-offset-2" data-testid="calyx-evidence-atlas-link" href={atlasHref}>Explore this species in the Atlas</a>
+          <span className="text-muted-foreground"> · Search by name; the map may have no matching records.</span>
+        </p>
+      ) : null}
 
       {showPollination ? <div className="mt-2"><PollinationStatus partial={evidence.partial} verified={evidence.pollinationVerified} /></div> : null}
 

@@ -69,6 +69,13 @@ describe("CalyxEvidencePanel: available (recorded Catasetum barbatum turn)", () 
 
   it("names the species", () => {
     expect(byTestId("calyx-evidence-species")?.textContent).toBe("Catasetum barbatum");
+    expect(byTestId("calyx-evidence-atlas-link")?.getAttribute("href")).toBe("/atlas?species=Catasetum+barbatum");
+    expect(panel()?.textContent).toContain("the map may have no matching records");
+  });
+
+  it("does not forward a malformed or locality-bearing species value to the Atlas", () => {
+    render(readScientificEvidence({ ...turns.available.scientific_evidence, species: "Catasetum barbatum, precise locality 12.3,-72.1" }));
+    expect(byTestId("calyx-evidence-atlas-link")).toBeNull();
   });
 
   it("says verified pollination is not established, and never that it is", () => {
