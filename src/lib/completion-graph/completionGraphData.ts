@@ -166,10 +166,12 @@ function branch(opts: {
  // not PR counts. Unknown gates remain unscored until independently verified.
 function priorityAcceptance(parentId: string, id: string, name: string, lane: ExecutionLane, issue: string, note: string, nextAction: string): CompletionNode {
   return {
-    id, parentId, name, type: 'acceptance_gate', status: 'PARTIAL',
-    threeLevels: { codeComplete: 'PARTIAL', integratedComplete: 'UNKNOWN', productComplete: 'UNKNOWN' },
+    id, parentId, name, type: 'acceptance_gate', status: 'UNKNOWN',
+    threeLevels: { codeComplete: 'UNKNOWN', integratedComplete: 'UNKNOWN', productComplete: 'UNKNOWN' },
     lane, priority: 10, evidence: [{ kind: 'issue', ref: issue, note }],
-    issues: [issue], nextAction, lastUpdated: '2026-12-09T00:00:00.000Z',
+    // Cross-repository issue numbers must not become local executable issue leases.
+    issues: issue.startsWith('jsp1440/orchid-continuum-frontend#') ? [issue.slice(issue.indexOf('#'))] : [],
+    nextAction, lastUpdated: '2026-12-09T00:00:00.000Z',
     children: [],
   };
 }
@@ -840,6 +842,8 @@ const productionReleaseDomain = branch({
 ]);
 
 // ─── Orchid Buying Companion ────────────────────────────────────────────────
+// Retain the prior generated ID and counter position for existing references.
+const buyingCompanionIdentityId = nextId('cap-buying-companion');
 const buyingCompanionDomain = branch({
   id: 'domain-buying-companion', parentId: 'portfolio-orchid-continuum',
   name: 'Orchid Buying Companion', type: 'domain',
@@ -849,7 +853,7 @@ const buyingCompanionDomain = branch({
     id: 'module-buying-companion-core', parentId: 'domain-buying-companion',
     name: 'Orchid Buying Companion core', type: 'module', nextAction: 'See acceptance gates.',
   }, [
-    priorityAcceptance('module-buying-companion-core', 'gate-buying-identity-media', 'Vendor QR/name resolution and licensed flower photographs', 'PRODUCT_COMPLETION', 'jsp1440/orchid-calyx-backend#1003', 'Existing canonical taxon and media contracts; current combined journey unverified.', 'Resolve species/hybrid with explicit uncertainty and display attributed licensed images.'),
+    priorityAcceptance('module-buying-companion-core', buyingCompanionIdentityId, 'Vendor QR/name resolution and licensed flower photographs', 'PRODUCT_COMPLETION', 'jsp1440/orchid-calyx-backend#1003', 'Existing canonical taxon and media contracts; current combined journey unverified.', 'Resolve species/hybrid with explicit uncertainty and display attributed licensed images.'),
     priorityAcceptance('module-buying-companion-core', 'gate-buying-growmatch', 'GrowMatch against private growing spaces', 'PRODUCT_COMPLETION', 'jsp1440/orchid-continuum-frontend#243', 'Historical FE #400 merged; BE #1163 closed unmerged. Current integration not established.', 'Recover canonical requirements comparison; test compatible, incompatible, stale and insufficient evidence cases.'),
     priorityAcceptance('module-buying-companion-core', 'gate-buying-acquisition', 'Candidate to Conservatory accession and QR round trip', 'PRODUCT_COMPLETION', 'jsp1440/orchid-calyx-backend#1003', 'Existing Conservatory identity foundation; no verified complete handoff.', 'Run real non-production phone/iPad journey with persistence and QR rescan.'),
   ]),
