@@ -103,38 +103,6 @@ function censusPending(opts: {
   };
 }
 
-/** A capability/module confirmed absent by direct evidence (e.g. a route that renders a stub page). */
-function confirmedMissing(opts: {
-  parentId: string;
-  name: string;
-  evidence: Evidence[];
-  nextAction: string;
-  lane?: ExecutionLane;
-  idHint: string;
-}): CompletionNode {
-  return {
-    id: nextId(opts.idHint),
-    parentId: opts.parentId,
-    name: opts.name,
-    type: 'capability',
-    status: 'MISSING',
-    threeLevels: { codeComplete: 'NOT_MET', integratedComplete: 'NOT_MET', productComplete: 'NOT_MET' },
-    lane: opts.lane,
-    gateScores: {
-      architectureContracts: null,
-      implementationPresent: 0,
-      integrationCanonicalBranch: null,
-      scientificProvenanceSecurity: null,
-      browserEndToEnd: null,
-      deployedOperational: null,
-    },
-    evidence: opts.evidence,
-    nextAction: opts.nextAction,
-    lastUpdated: CENSUS_DATE,
-    children: [],
-  };
-}
-
 function branch(opts: {
   id: string;
   parentId: string | null;
