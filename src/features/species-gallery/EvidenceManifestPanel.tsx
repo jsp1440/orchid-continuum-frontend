@@ -7,6 +7,13 @@ import {
   type EvidenceManifest,
 } from '@/lib/dossierEvidenceManifest';
 import type { SpeciesDossierEnvelope } from '@/lib/speciesDossier';
+import {
+  EVIDENCE_CLASS_BOUNDARY,
+  EVIDENCE_CLASS_LABEL,
+  manifestEvidenceClass,
+  manifestReviewLabel,
+  manifestReviewStanding,
+} from '@/lib/manifestEvidenceClass';
 
 type Result =
   | { kind: 'loading' | 'unavailable' | 'withheld' | 'permission_required' }
@@ -79,6 +86,7 @@ export default function EvidenceManifestPanel({ dossier }: { dossier: SpeciesDos
       {state.kind === 'present' ? (
         <>
           <p className="text-xs">Scope: {state.manifest.sourcesRead.join('; ')}. This is not a scientific review.</p>
+          <p className="text-xs" data-testid="manifest-evidence-class-boundary">{EVIDENCE_CLASS_BOUNDARY}</p>
           <ul className="space-y-2 text-xs">
             {state.manifest.sections.map(section => {
               const notAssessed = section.kind === 'absent' && state.manifest.sourcesRead.every(source => SCOPED_FACETS.has(source)) &&
@@ -93,11 +101,20 @@ export default function EvidenceManifestPanel({ dossier }: { dossier: SpeciesDos
                       : 'Legacy manifest: pollination qualification unavailable.'}</p>}
                     <p>{section.servedRecordCount} retrieved records.</p>
                     {section.sources.map((source, index) => (
-                      <p className="break-all" key={index}>{source.origin} · {source.reviewState ?? 'review state unavailable'}
-                        {source.relation && ` · ${source.relation}`}
-                        {source.recordIds?.length ? ` · ${source.recordIds.join(', ')}` : ''}
-                        {source.citations.length ? ` · ${source.citations.join('; ')}` : ''}
-                      </p>
+                      <div
+                        className="break-all"
+                        key={index}
+                        data-testid="manifest-source"
+                        data-evidence-class={manifestEvidenceClass(source.relation)}
+                        data-review-standing={manifestReviewStanding(source.reviewState)}
+                      >
+                        <p data-testid="manifest-source-class">{EVIDENCE_CLASS_LABEL[manifestEvidenceClass(source.relation)]}</p>
+                        <p data-testid="manifest-source-review">{manifestReviewLabel(source.reviewState)}</p>
+                        <p data-testid="manifest-source-provenance">Source: {source.origin}
+                          {source.recordIds?.length ? ` · ${source.recordIds.join(', ')}` : ''}
+                          {source.citations.length ? ` · ${source.citations.join('; ')}` : ''}
+                        </p>
+                      </div>
                     ))}
                   </div>
                 )}
