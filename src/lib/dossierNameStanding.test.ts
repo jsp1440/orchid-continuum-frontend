@@ -19,6 +19,14 @@ describe('dossierNameStanding', () => {
       kind: 'synonym', acceptedName: 'Masdevallia alba', followedName: 'Masdevallia vetus', synonyms: ['Masdevallia vetus'],
     });
   });
+  it.each(['display_name', 'full_scientific_name'] as const)(
+    'prefers an explicit synonym when %s also matches it',
+    (alias) => {
+      expect(dossierNameStanding(dossier({ [alias]: 'Masdevallia vetus' }), 'masdevallia  VETUS')).toEqual({
+        kind: 'synonym', acceptedName: 'Masdevallia alba', followedName: 'Masdevallia vetus', synonyms: ['Masdevallia vetus'],
+      });
+    },
+  );
   it('does not guess: no dossier, no accepted name, or an unlisted name is unconfirmed', () => {
     expect(dossierNameStanding(null, 'Masdevallia alba')).toEqual({ kind: 'unconfirmed' });
     expect(dossierNameStanding(dossier({ accepted_name: '  ' }), 'Masdevallia alba')).toEqual({ kind: 'unconfirmed' });

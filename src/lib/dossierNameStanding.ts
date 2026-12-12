@@ -28,16 +28,17 @@ export function dossierNameStanding(
     .map((value) => value.trim())
     .filter((value) => !sameScientificName(value, acceptedName));
   const followed = (followedName ?? '').replace(/\s+/g, ' ').trim();
-  if (
-    !followed ||
-    [acceptedName, identity.display_name, identity.full_scientific_name].some((name) =>
-      sameScientificName(name, followed),
-    )
-  ) {
+  if (!followed || sameScientificName(acceptedName, followed)) {
     return { kind: 'accepted', acceptedName, synonyms };
   }
   const synonym = synonyms.find((name) => sameScientificName(name, followed));
-  return synonym
-    ? { kind: 'synonym', acceptedName, followedName: synonym, synonyms }
-    : { kind: 'unconfirmed' };
+  if (synonym) {
+    return { kind: 'synonym', acceptedName, followedName: synonym, synonyms };
+  }
+  if ([identity.display_name, identity.full_scientific_name].some((name) =>
+    sameScientificName(name, followed),
+  )) {
+    return { kind: 'accepted', acceptedName, synonyms };
+  }
+  return { kind: 'unconfirmed' };
 }
