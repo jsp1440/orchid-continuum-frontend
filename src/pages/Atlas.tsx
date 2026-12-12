@@ -33,6 +33,8 @@ import { useAtlasFilters } from '@/contexts/AtlasFilterContext';
 import { SourceCitation } from '@/components/orchid/SourceBadges';
 import { resolveAtlasLocation, toPublicAtlasOccurrence } from '@/lib/atlasLocalitySafety';
 import { ATLAS_RECORDS_ZOOM, cellResolutionForZoom, hasActiveAtlasFilters } from '@/lib/atlasCells';
+import { atlasGeneraToLoad, atlasSpeciesScope } from '@/lib/atlasSpeciesScope';
+import AtlasSpeciesScopeBanner from '@/components/atlas/AtlasSpeciesScopeBanner';
 import {
   fetchAtlasOccurrencePointsProgressive,
   fetchAtlasOccurrence,
@@ -158,7 +160,20 @@ const Atlas: React.FC = () => {
   // The per-record load stopped at its page cap: only the first records are shown.
   const [capped, setCapped] = useState(false);
 
-  const selectedGenera = filters.genera ?? [];
+  // A single-species scope (from a Species Dossier) loads its genus through the
+  // server-side genus filter; see atlasSpeciesScope.ts.
+  // On the first render after arriving from a dossier the shared filter state
+  // may not have read the URL yet, so the URL's species decides until it has.
+  const urlSpecies = searchParams.get('species');
+  const speciesScope = useMemo(
+    () =>
+      atlasSpeciesScope(filters) ??
+      (filters.species === undefined && urlSpecies
+        ? atlasSpeciesScope({ species: urlSpecies.split('|').filter(Boolean), genera: filters.genera })
+        : null),
+    [filters, urlSpecies],
+  );
+  const selectedGenera = atlasGeneraToLoad(filters);
   const generaKey = [...selectedGenera].sort().join('|');
   const recordsWanted =
     hasActiveAtlasFilters(filters) ||
@@ -188,7 +203,8 @@ const Atlas: React.FC = () => {
   }, [reloadKey]);
 
   // World overview: one request for counts per generalised cell.
-  const cellsNeeded = zoom < ATLAS_RECORDS_ZOOM;
+  // A species scope never shows the world overview, so it does not read it.
+  const cellsNeeded = zoom < ATLAS_RECORDS_ZOOM && !speciesScope;
   useEffect(() => {
     if (!cellsNeeded) return;
     let cancelled = false;
@@ -389,6 +405,14 @@ const Atlas: React.FC = () => {
           </aside>
 
           <div className="lg:col-span-9 space-y-4">
+            {speciesScope && (
+              <AtlasSpeciesScopeBanner
+                scope={speciesScope}
+                points={filteredPoints}
+                load={overview || loading ? 'loading' : loadOutcome}
+                capped={capped}
+              />
+            )}
             {!overview && !loading && capped && (
               <div role="status" data-testid="atlas-load-capped" className="rounded-2xl border border-[#c9a24a]/45 bg-[#1a1405]/80 p-4 text-[13px] leading-relaxed text-[#ead28c]">
                 {recordMode === 'genus'

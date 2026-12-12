@@ -1,5 +1,28 @@
 export const SPECIES_DOSSIER_CALYX_ORIGIN = 'species-dossier-calyx';
+/**
+ * The Atlas, scoped to one species from a dossier, hands the same subject on to
+ * Calyx. It is a separate origin so Calyx can say truthfully where the visitor
+ * came from; the subject rules are the dossier's, and its query allowlist is
+ * stricter (see `parseSpeciesDossierCalyxContext`).
+ */
+export const ATLAS_SPECIES_CALYX_ORIGIN = 'atlas-species-calyx';
 export const SPECIES_DOSSIER_CALYX_PATH = '/calyx';
+
+export type SpeciesCalyxOrigin =
+  | typeof SPECIES_DOSSIER_CALYX_ORIGIN
+  | typeof ATLAS_SPECIES_CALYX_ORIGIN;
+
+const SPECIES_CALYX_ORIGINS: ReadonlySet<string> = new Set([
+  SPECIES_DOSSIER_CALYX_ORIGIN,
+  ATLAS_SPECIES_CALYX_ORIGIN,
+]);
+/** Every key the Atlas species producer writes. Anything else rejects the arrival. */
+const ATLAS_SPECIES_CALYX_KEYS: ReadonlySet<string> = new Set([
+  'genus',
+  'taxon',
+  'origin',
+  'context_is_evidence',
+]);
 
 const MAX_TAXON_CONTEXT_TEXT = 160;
 const UNSAFE_CONTEXT_PUNCTUATION = /[<>{}\\]/;
@@ -34,17 +57,17 @@ function boundedSpecies(value: string | null | undefined): string | null {
 }
 
 export type SpeciesDossierCalyxContext = {
-  origin: typeof SPECIES_DOSSIER_CALYX_ORIGIN;
+  origin: SpeciesCalyxOrigin;
   genus: string;
   taxon: string;
   contextIsEvidence: false;
 };
 
 export type SpeciesDossierCalyxTurnRouteContext = {
-  origin: typeof SPECIES_DOSSIER_CALYX_ORIGIN;
+  origin: SpeciesCalyxOrigin;
   featured_taxon: { rank: 'genus'; accepted_name: string };
   taxon: string;
-  taxon_source: typeof SPECIES_DOSSIER_CALYX_ORIGIN;
+  taxon_source: SpeciesCalyxOrigin;
   taxon_is_evidence: false;
 };
 
@@ -61,15 +84,27 @@ export function parseSpeciesDossierCalyxContext(
   search: string | URLSearchParams,
 ): SpeciesDossierCalyxContext | null {
   const params = typeof search === 'string' ? new URLSearchParams(search) : search;
-  if (params.get('origin') !== SPECIES_DOSSIER_CALYX_ORIGIN) return null;
+  const origin = params.get('origin') ?? '';
+  if (!SPECIES_CALYX_ORIGINS.has(origin) || params.getAll('origin').length !== 1) return null;
   if (params.get('context_is_evidence') !== 'false') return null;
+  // The Atlas producer is new and writes exactly four keys. Anything appended to
+  // its URL (a cell, a country, an occurrence id) rejects the whole arrival
+  // rather than being silently dropped, so a widened producer cannot go unseen.
+  if (origin === ATLAS_SPECIES_CALYX_ORIGIN) {
+    for (const key of params.keys()) {
+      if (!ATLAS_SPECIES_CALYX_KEYS.has(key)) return null;
+    }
+    for (const key of ATLAS_SPECIES_CALYX_KEYS) {
+      if (params.getAll(key).length !== 1) return null;
+    }
+  }
 
   const genus = boundedGenus(params.get('genus'));
   const taxon = boundedSpecies(params.get('taxon'));
   if (!genus || !taxon || !taxon.startsWith(`${genus} `)) return null;
 
   return {
-    origin: SPECIES_DOSSIER_CALYX_ORIGIN,
+    origin: origin as SpeciesCalyxOrigin,
     genus,
     taxon,
     contextIsEvidence: false,
@@ -114,6 +149,20 @@ export function speciesDossierCalyxHref(input: {
   genus: string | null | undefined;
   taxon: string | null | undefined;
 }): string | null {
+  return speciesCalyxHref({ ...input, origin: SPECIES_DOSSIER_CALYX_ORIGIN });
+}
+
+/**
+ * The same subject-only handoff for any governed species origin. The Atlas
+ * species view uses it with `ATLAS_SPECIES_CALYX_ORIGIN`; nothing the Atlas
+ * holds (cells, counts, countries, records) has an input here.
+ */
+export function speciesCalyxHref(input: {
+  genus: string | null | undefined;
+  taxon: string | null | undefined;
+  origin: SpeciesCalyxOrigin;
+}): string | null {
+  if (!SPECIES_CALYX_ORIGINS.has(input.origin)) return null;
   const genus = boundedGenus(input.genus);
   const taxon = boundedSpecies(input.taxon);
   if (!genus || !taxon || !taxon.startsWith(`${genus} `)) return null;
@@ -121,7 +170,7 @@ export function speciesDossierCalyxHref(input: {
   const params = new URLSearchParams();
   params.set('genus', genus);
   params.set('taxon', taxon);
-  params.set('origin', SPECIES_DOSSIER_CALYX_ORIGIN);
+  params.set('origin', input.origin);
   params.set('context_is_evidence', 'false');
   return `${SPECIES_DOSSIER_CALYX_PATH}?${params.toString()}`;
 }
