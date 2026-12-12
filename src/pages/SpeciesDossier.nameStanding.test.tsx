@@ -138,6 +138,24 @@ describe('species dossier name standing on arrival from a Featured Genus tile', 
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Cattleya labiata');
   });
 
+  it.each(['display_name', 'full_scientific_name'] as const)(
+    'shows a followed synonym as a synonym even when %s also carries it',
+    async (alias) => {
+      const envelope = dossier(['Cattleya vetus']);
+      mocks.fetchSpeciesDossier.mockResolvedValue({
+        ...envelope,
+        identity: { ...envelope.identity, [alias]: 'Cattleya vetus' },
+      });
+      renderPage(tileHref('Cattleya vetus'));
+      const standing = await screen.findByTestId('dossier-name-standing');
+      expect(standing.getAttribute('data-name-standing')).toBe('synonym');
+      expect(standing.textContent).toContain(
+        'Accepted name: Cattleya labiata. The name you followed, Cattleya vetus, is recorded as a synonym of it.',
+      );
+      expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Cattleya labiata');
+    },
+  );
+
   it('does not guess when the referenced dossier is another taxon: explicit state, next steps, retry', async () => {
     mocks.fetchSpeciesDossier.mockResolvedValue(dossier([]));
     renderPage(tileHref('Cattleya incerta'));
