@@ -73,6 +73,11 @@ function ItemLine({ kind, item }: { kind: RecordsSectionKind; item: EvidenceItem
       {row ? <span className="block text-xs text-muted-foreground">{row}</span> : null}
       {item.note ? <span className="block whitespace-pre-line text-xs text-muted-foreground">{item.note}</span> : null}
       {meta ? <span className="block text-xs text-muted-foreground">{meta}</span> : null}
+      {item.references?.map(ref => (
+        <span key={ref.edge} className="block text-xs text-muted-foreground" data-testid="calyx-edge-reference">
+          Edge {ref.edge}: {ref.citation}{ref.citation && ref.doi ? " · " : null}{ref.doi ? <Doi doi={ref.doi} /> : null}
+        </span>
+      ))}
       {item.citation ? <span className="block text-xs text-muted-foreground">Cited: {item.citation}</span> : null}
       {item.doi ? <span className="block text-xs text-muted-foreground"><Doi doi={item.doi} /></span> : null}
     </li>

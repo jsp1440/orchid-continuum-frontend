@@ -107,6 +107,68 @@ describe("single taxon, pollination", () => {
     expect(text()).toContain("DOI javascript:alert(1)");
   });
 
+  it("states an unresolved graph name without claiming absence", () => {
+    show({ status: "not_applicable", reason: "NAME_NOT_IN_GRAPH", reading: [] });
+    expect(text()).toContain("cannot answer from these records");
+  });
+
+  it("retains a causal abstention only for the same resolved graph identity", () => {
+    const identity = { species: "Example alba", kg_node_id: 45, canonical_key: "taxon:17", resolution: "RESOLVED" };
+    const reasoning = {
+      schema: "oc.calyx-reasoning-view.v1", is_reviewed_conclusion: false,
+      identity: [identity], steps: [{ label: "NOT_SUPPORTED", text: "A visit is not a dependency." }],
+    };
+    const raw = { ...identity, status: "available", reading: [], reasoning };
+    show(raw);
+    expect(text()).toContain("A visit is not a dependency.");
+    show({ ...raw, kg_node_id: 44 });
+    expect(text()).not.toContain("A visit is not a dependency.");
+  });
+
+  function grouped(refs: unknown) {
+    const raw = structuredClone(evidenceOf("pollination-species"));
+    const relationships = fixtureArrayAt(raw, "subjects", 0, "evidence", "relationships");
+    relationships.splice(0, relationships.length, {
+      statement: "A flower visit was reported. Pollination is not established.",
+      edge_ids: [101, 102, 103], citation_text: "Do not copy the first citation", doi: "10.1234/first",
+      source_references: refs,
+    });
+    show(raw);
+  }
+
+  it("keeps text and DOI references on their own edges without filling withheld gaps", () => {
+    grouped([
+      { kg_edge_id: 102, citation_text: "Text only https://example.org/", doi: null },
+      { kg_edge_id: 101, citation_text: "Study A", doi: "10.1234/a" },
+    ]);
+    click(button(/Cited interaction records/));
+    const refs = container.querySelectorAll('[data-testid="calyx-edge-reference"]');
+    expect(refs).toHaveLength(2);
+    expect(refs[0].textContent).toContain("Edge 102: Text only https://example.org/");
+    expect(refs[0].querySelector("a")).toBeNull();
+    expect(refs[1].textContent).toContain("Edge 101: Study A");
+    expect(refs[1].querySelector("a")?.href).toBe("https://doi.org/10.1234/a");
+    expect(text()).not.toMatch(/Edge 103|Do not copy|10\.1234\/first/);
+    expect(text()).toContain("Pollination is not established.");
+  });
+
+  it("does not fall back to a group citation when all references are withheld", () => {
+    grouped([]);
+    click(button(/Cited interaction records/));
+    expect(text()).not.toMatch(/Do not copy|10\.1234\/first/);
+  });
+
+  const ref = { kg_edge_id: 101, citation_text: "Unsafe attribution" };
+  it.each([
+    { refs: [ref, ref] }, { refs: [{ ...ref, kg_edge_id: 111 }] },
+    { refs: [{ ...ref, citation_text_withheld: true }] }, { refs: null },
+    { refs: [{ ...ref, doi: 4 }] }, { refs: [{ ...ref, kg_edge_id: "101" }] },
+  ])("rejects unbound, withheld or malformed references %j", ({ refs }) => {
+    grouped(refs);
+    expect(text()).toContain("Cited interaction records: could not be displayed.");
+    expect(text()).not.toMatch(/Unsafe attribution|Do not copy/);
+  });
+
   it("shows not-retrieved as the backend's sentences, never as 'no pollinator'", () => {
     show(evidenceOf("pollination-not-ingested"));
     const section = container.querySelector('[data-kind="not_retrieved"]');
