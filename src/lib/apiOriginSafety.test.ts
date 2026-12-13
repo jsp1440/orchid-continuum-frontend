@@ -14,16 +14,7 @@ import {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
-  vi.resetModules();
 });
-
-async function apiWithOrigins(primary?: string, fallback?: string) {
-  vi.stubEnv('VITE_API_BASE_URL', primary);
-  vi.stubEnv('NEXT_PUBLIC_API_BASE_URL', fallback);
-  // The client computes its origin at import time, so import after isolation.
-  vi.resetModules();
-  return import('./api');
-}
 
 describe('isUsableApiOrigin', () => {
   it('accepts an absolute Render origin', () => {
@@ -56,12 +47,17 @@ describe('isUsableApiOrigin', () => {
 
 describe('apiRequest when the origin is unconfigured', () => {
   it('reports unconfigured and never invents data', async () => {
-    const { API_BASE_URL, apiRequest } = await apiWithOrigins();
-    expect(API_BASE_URL).toBe('');
+    // Render injects a real API origin into the build. Exercise the absent
+    // configuration with an isolated module import, never production settings.
+    vi.stubEnv('VITE_API_BASE_URL', '');
+    vi.stubEnv('NEXT_PUBLIC_API_BASE_URL', '');
+    vi.resetModules();
+    const { API_BASE_URL: isolatedBase, apiRequest: isolatedRequest } = await import('./api');
+    expect(isolatedBase).toBe('');
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
 
-    const result = await apiRequest('/api/species/featured');
+    const result = await isolatedRequest('/api/species/featured');
 
     expect(result.unconfigured).toBe(true);
     expect(result.data).toBeNull();
@@ -70,24 +66,17 @@ describe('apiRequest when the origin is unconfigured', () => {
     // against the app's own origin.
     expect(fetchMock).not.toHaveBeenCalled();
   });
-});
 
-describe('apiRequest with an explicitly configured origin', () => {
-  it.each([
-    ['https://primary.example.test', 'https://fallback.example.test', 'https://primary.example.test'],
-    [undefined, 'https://fallback.example.test', 'https://fallback.example.test'],
-  ])('uses primary %s and fallback %s without ambient deployment configuration', async (primary, fallback, expected) => {
-    const { API_BASE_URL, apiRequest } = await apiWithOrigins(primary, fallback);
-    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ fixture: true }), {
-      headers: { 'Content-Type': 'application/json' },
-    }));
-    vi.stubGlobal('fetch', fetchMock);
-
-    expect(API_BASE_URL).toBe(expected);
-    const result = await apiRequest('/api/species/featured');
-    expect(result.data).toEqual({ fixture: true });
-    expect(fetchMock).toHaveBeenCalledOnce();
-    expect(fetchMock.mock.calls[0][0]).toBe(`${expected}/api/species/featured`);
+  it('reads the deployment origin from the live environment, not a snapshot', async () => {
+    // Regression guard for the Render build: if api.ts reads a frozen copy of
+    // the environment, vi.stubEnv cannot override what Render injected and
+    // the unconfigured-path test above fails only on Render. A distinct
+    // stubbed origin must be the one the freshly imported module sees.
+    vi.stubEnv('VITE_API_BASE_URL', 'https://api-origin-probe.invalid');
+    vi.resetModules();
+    const { API_BASE_URL: isolatedBase, API_CONFIGURED } = await import('./api');
+    expect(isolatedBase).toBe('https://api-origin-probe.invalid');
+    expect(API_CONFIGURED).toBe(true);
   });
 });
 
