@@ -125,14 +125,16 @@ describe("single taxon, pollination", () => {
     expect(text()).not.toContain("A visit is not a dependency.");
   });
 
-  function grouped(refs: unknown) {
+  function grouped(refs: unknown, omitSourceReferences = false) {
     const raw = structuredClone(evidenceOf("pollination-species"));
     const relationships = fixtureArrayAt(raw, "subjects", 0, "evidence", "relationships");
-    relationships.splice(0, relationships.length, {
+    const relationship: Record<string, unknown> = {
       statement: "A flower visit was reported. Pollination is not established.",
       edge_ids: [101, 102, 103], citation_text: "Do not copy the first citation", doi: "10.1234/first",
       source_references: refs,
-    });
+    };
+    if (omitSourceReferences) delete relationship.source_references;
+    relationships.splice(0, relationships.length, relationship);
     show(raw);
   }
 
@@ -156,6 +158,14 @@ describe("single taxon, pollination", () => {
     grouped([]);
     click(button(/Cited interaction records/));
     expect(text()).not.toMatch(/Do not copy|10\.1234\/first/);
+  });
+
+  it("keeps a multi-edge observation but withholds an unbound group citation when source references are omitted", () => {
+    grouped(undefined, true);
+    click(button(/Cited interaction records/));
+    expect(text()).toContain("A flower visit was reported. Pollination is not established.");
+    expect(text()).not.toMatch(/Do not copy|10\.1234\/first/);
+    expect(container.querySelectorAll('[data-testid="calyx-edge-reference"]')).toHaveLength(0);
   });
 
   const ref = { kg_edge_id: 101, citation_text: "Unsafe attribution" };
