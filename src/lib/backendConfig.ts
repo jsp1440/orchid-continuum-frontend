@@ -260,14 +260,72 @@ export const LEGACY_ONRENDER_BASE_URL = (
  * `app/atlas_intelligence/public_occurrences.py`): grid-cell centres only, no
  * raw coordinates and no locality text ever reach the browser.
  */
-export const ATLAS_PUBLIC_OCCURRENCES_URL = `${CALYX_BACKEND_BASE_URL}/atlas/public/occurrences`;
-export const ATLAS_PUBLIC_CURATED_URL = `${CALYX_BACKEND_BASE_URL}/atlas/public/curated-occurrences`;
+export const ATLAS_PUBLIC_READ_BASE_URL = resolveAtlasPublicReadBase(
+  env.VITE_ATLAS_PUBLIC_READ_BASE_URL,
+  CALYX_BACKEND_BASE_URL,
+);
+export const ATLAS_PUBLIC_OCCURRENCES_URL = `${ATLAS_PUBLIC_READ_BASE_URL}/occurrences`;
+export const ATLAS_PUBLIC_CURATED_URL = `${ATLAS_PUBLIC_READ_BASE_URL}/curated-occurrences`;
 /**
  * Public Atlas grid-cell summary (`app/atlas_intelligence/public_cells.py`):
  * record counts per generalised cell, never finer than each record's own
  * public cell, with no record ids or names.
  */
-export const ATLAS_PUBLIC_CELLS_URL = `${CALYX_BACKEND_BASE_URL}/atlas/public/cells`;
+export const ATLAS_PUBLIC_CELLS_URL = `${ATLAS_PUBLIC_READ_BASE_URL}/cells`;
+
+/**
+ * Review-only override for the three public Atlas reads above.
+ *
+ * Unset (production): `${CALYX_BACKEND_BASE_URL}/atlas/public`, exactly as
+ * before, with the existing request behaviour.
+ *
+ * Set (an isolated review build): the base those three reads use, either a
+ * same-origin path that the review host rewrites to Calyx's `/atlas/public/*`
+ * (e.g. `/calyx-atlas-public`) or an absolute https origin+path. It changes
+ * nothing else: Mission Control, Calyx chat and every owner route still use
+ * CALYX_BACKEND_BASE_URL, so no Calyx allowlist has to be widened. Anything
+ * else (http, credentials in the URL, query, fragment, `.`/`..` segments,
+ * a protocol-relative path, or the Calyx origin itself) is ignored and the
+ * production default is kept.
+ */
+export function resolveAtlasPublicReadBase(raw: string | undefined, calyxBase: string): string {
+  const fallback = `${calyxBase.replace(/\/$/, '')}/atlas/public`;
+  const value = (raw ?? '').trim();
+  if (!value) return fallback;
+  if (value.startsWith('/')) {
+    if (value.startsWith('//') || value.includes('\\') || /[?#]/.test(value) || /(^|\/)\.\.?(\/|$)/.test(value)) {
+      return fallback;
+    }
+    const path = value.replace(/\/+$/, '');
+    return path || fallback;
+  }
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) return fallback;
+    // The Calyx origin itself is never an override target: the owner transport
+    // would attach the owner bearer to it.
+    if (url.origin === new URL(calyxBase).origin) return fallback;
+    return `${url.origin}${url.pathname.replace(/\/+$/, '')}`;
+  } catch {
+    return fallback;
+  }
+}
+
+/** True only when a review build points the public Atlas reads away from the default. */
+export const ATLAS_PUBLIC_READ_OVERRIDDEN =
+  ATLAS_PUBLIC_READ_BASE_URL !== `${CALYX_BACKEND_BASE_URL}/atlas/public`;
+
+/**
+ * Request options for the three public Atlas reads. Production default: no
+ * change (undefined credentials, the existing transport decides). When a review
+ * override is active the reads are public and anonymous: no cookies
+ * (credentials 'omit'), and the owner transport never adds a bearer because the
+ * URL is not the Calyx origin.
+ */
+export function atlasPublicReadInit(init: RequestInit = {}): RequestInit {
+  if (!ATLAS_PUBLIC_READ_OVERRIDDEN) return init;
+  return { ...init, credentials: 'omit' };
+}
 
 /**
  * The public API serves occurrences at `/api/atlas/occurrences`; the bare

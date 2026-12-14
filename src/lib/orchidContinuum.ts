@@ -42,7 +42,12 @@
 
 import { supabase } from './supabase';
 import { hasThreatAssessment, toPublicAtlasOccurrence } from './atlasLocalitySafety';
-import { ATLAS_PUBLIC_CELLS_URL, ATLAS_PUBLIC_CURATED_URL, ATLAS_PUBLIC_OCCURRENCES_URL } from './backendConfig';
+import {
+  ATLAS_PUBLIC_CELLS_URL,
+  ATLAS_PUBLIC_CURATED_URL,
+  ATLAS_PUBLIC_OCCURRENCES_URL,
+  atlasPublicReadInit,
+} from './backendConfig';
 
 // ---------------------------------------------------------------------------
 // Public record shapes
@@ -475,9 +480,9 @@ async function fetchAtlasPageWithRetry(
   for (let attempt = 0; attempt <= ATLAS_PAGE_RETRIES; attempt++) {
     if (signal?.aborted) return null;
     try {
-      const res = await fetch(`${ATLAS_PUBLIC_OCCURRENCES_URL}?offset=${offset}&limit=${pageSize}${genusParam}`, {
+      const res = await fetch(`${ATLAS_PUBLIC_OCCURRENCES_URL}?offset=${offset}&limit=${pageSize}${genusParam}`, atlasPublicReadInit({
         headers: { Accept: 'application/json' }, signal,
-      });
+      }));
       if (res.ok) {
         const body = (await res.json()) as Partial<PublicOccurrencePage>;
         if (body && Array.isArray(body.items)) {
@@ -562,7 +567,7 @@ async function runWithConcurrency(tasks: (() => Promise<void>)[], limit: number)
 async function loadCuratedPublicOccurrences(): Promise<Map<string, SpeciesOccurrence[]>> {
   const out = new Map<string, SpeciesOccurrence[]>();
   try {
-    const res = await fetch(ATLAS_PUBLIC_CURATED_URL, { headers: { Accept: 'application/json' } });
+    const res = await fetch(ATLAS_PUBLIC_CURATED_URL, atlasPublicReadInit({ headers: { Accept: 'application/json' } }));
     if (!res.ok) return out;
     const body = (await res.json()) as {
       items?: {
@@ -1322,7 +1327,7 @@ export function fetchAtlasCells(options: { resolution: AtlasCellResolution; genu
   if (cached) return cached;
   const promise = (async (): Promise<AtlasCellSummary | null> => {
     try {
-      const res = await fetch(`${ATLAS_PUBLIC_CELLS_URL}?${key}`, { headers: { Accept: 'application/json' } });
+      const res = await fetch(`${ATLAS_PUBLIC_CELLS_URL}?${key}`, atlasPublicReadInit({ headers: { Accept: 'application/json' } }));
       if (!res.ok) {
         console.warn(`[orchidContinuum] atlas cells failed: HTTP ${res.status}`);
         return null;
