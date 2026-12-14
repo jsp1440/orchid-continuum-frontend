@@ -81,6 +81,7 @@ describe('resolveAtlasPublicReadBase', () => {
       'https://user:pw@proxy.example/atlas',
       'https://proxy.example/atlas?x=1',
       '/calyx-atlas-public/../api/mission-control',
+      '/calyx-atlas-public/%2e%2e/api/mission-control',
       '/calyx-atlas-public#x',
       `${CALYX}/somewhere-else`,
       'not a url',

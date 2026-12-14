@@ -5,8 +5,9 @@
  *
  * Calyx withholds source_record_id for threatened and unresolved records
  * (app/atlas_intelligence/public_occurrences.py, project_row). Here the
- * fixture rows are marked threatened (IUCN CR) but still carry their ids, as a
- * source that failed to strip them would; the card must show the dataset only.
+ * fixture rows are marked protected (one IUCN CR, the rest unassessed) but still
+ * carry their ids, as a source that failed to strip them would; every card must
+ * show the dataset only.
  *
  * Everything below the first paragraph describes the shared harness, copied
  * from atlasReviewPreview.vanillaAlbidaJourney.test.tsx.
@@ -68,11 +69,18 @@ occurrencesBody.items.push({
   taxonomy_id: '777',
   source_record_id: '8999',
 });
-// Protected: threatened, with the source ids still present.
-for (const item of albidaItems) {
-  item.iucn_code = 'CR';
-  item.threat_tier = 'CR';
-}
+// Protected, with the source ids still present: the first row threatened (IUCN CR), every other row
+// unassessed (no IUCN code, assessment unresolved).
+albidaItems.forEach((item, index) => {
+  if (index === 0) {
+    item.iucn_code = 'CR';
+    item.threat_tier = 'CR';
+  } else {
+    item.iucn_code = null;
+    item.threat_tier = null;
+    item.assessment_resolved = false;
+  }
+});
 if (typeof occurrencesBody.total === 'number') occurrencesBody.total += 1;
 if (typeof occurrencesBody.returned === 'number') occurrencesBody.returned += 1;
 
@@ -165,7 +173,7 @@ afterEach(() => {
 });
 
 describe('review preview privacy: protected records keep their source id off the card', () => {
-  it('shows the dataset without a source link for a threatened Vanilla albida record', async () => {
+  it('shows the dataset without a source link for threatened and unresolved Vanilla albida records', async () => {
     expect(backendConfig.ATLAS_PUBLIC_READ_OVERRIDDEN).toBe(true);
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
@@ -188,13 +196,19 @@ describe('review preview privacy: protected records keep their source id off the
     }
     const rows = screen.getAllByRole('button').filter((b) => b.textContent?.includes(SPECIES) && b.closest('li'));
     expect(rows.length).toBe(albidaItems.length);
-    fireEvent.click(rows[0]);
-    const close = await screen.findByRole('button', { name: 'Close species card' });
-    const card = close.parentElement as HTMLElement;
-    await waitFor(() => expect(within(card).getByText(/GBIF · record/i)).toBeTruthy());
-    expect(within(card).queryByRole('link', { name: /GBIF/i })).toBeNull();
-    for (const item of albidaItems) {
-      expect(card.innerHTML).not.toContain(`gbif.org/occurrence/${String(item.source_record_id)}`);
+    // Every card: the threatened row and the unresolved rows alike.
+    for (let index = 0; index < rows.length; index += 1) {
+      const current = screen.getAllByRole('button').filter((b) => b.textContent?.includes(SPECIES) && b.closest('li'));
+      fireEvent.click(current[index]);
+      const close = await screen.findByRole('button', { name: 'Close species card' });
+      const card = close.parentElement as HTMLElement;
+      await waitFor(() => expect(within(card).getByText(/GBIF · record/i)).toBeTruthy());
+      expect(within(card).queryByRole('link', { name: /GBIF/i })).toBeNull();
+      for (const item of albidaItems) {
+        expect(card.innerHTML).not.toContain(`gbif.org/occurrence/${String(item.source_record_id)}`);
+      }
+      fireEvent.click(close);
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'Close species card' })).toBeNull());
     }
     for (const read of seen.filter((s) => /calyx-atlas-public|\/atlas\/public\//.test(s.href))) {
       expect(read.href.startsWith(`${REVIEW_ORIGIN}${REVIEW_PATH}/`), read.href).toBe(true);

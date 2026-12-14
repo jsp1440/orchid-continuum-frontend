@@ -264,6 +264,11 @@ export const ATLAS_PUBLIC_READ_BASE_URL = resolveAtlasPublicReadBase(
   env.VITE_ATLAS_PUBLIC_READ_BASE_URL,
   CALYX_BACKEND_BASE_URL,
 );
+const ATLAS_PUBLIC_READ_DEFAULT = resolveAtlasPublicReadBase(undefined, CALYX_BACKEND_BASE_URL);
+if ((env.VITE_ATLAS_PUBLIC_READ_BASE_URL ?? '').trim() && ATLAS_PUBLIC_READ_BASE_URL === ATLAS_PUBLIC_READ_DEFAULT) {
+  // A review build whose override was rejected would otherwise fail only as CORS errors.
+  console.warn('[backendConfig] VITE_ATLAS_PUBLIC_READ_BASE_URL was rejected as unsafe; public Atlas reads use Calyx /atlas/public.');
+}
 export const ATLAS_PUBLIC_OCCURRENCES_URL = `${ATLAS_PUBLIC_READ_BASE_URL}/occurrences`;
 export const ATLAS_PUBLIC_CURATED_URL = `${ATLAS_PUBLIC_READ_BASE_URL}/curated-occurrences`;
 /**
@@ -285,7 +290,7 @@ export const ATLAS_PUBLIC_CELLS_URL = `${ATLAS_PUBLIC_READ_BASE_URL}/cells`;
  * nothing else: Mission Control, Calyx chat and every owner route still use
  * CALYX_BACKEND_BASE_URL, so no Calyx allowlist has to be widened. Anything
  * else (http, credentials in the URL, query, fragment, `.`/`..` segments,
- * a protocol-relative path, or the Calyx origin itself) is ignored and the
+ * a `%` in a path value, a protocol-relative path, or the Calyx origin itself) is ignored and the
  * production default is kept.
  */
 export function resolveAtlasPublicReadBase(raw: string | undefined, calyxBase: string): string {
@@ -293,7 +298,8 @@ export function resolveAtlasPublicReadBase(raw: string | undefined, calyxBase: s
   const value = (raw ?? '').trim();
   if (!value) return fallback;
   if (value.startsWith('/')) {
-    if (value.startsWith('//') || value.includes('\\') || /[?#]/.test(value) || /(^|\/)\.\.?(\/|$)/.test(value)) {
+    // `%` is rejected outright: a percent-encoded dot segment (`%2e%2e`) would be normalised by the browser.
+    if (value.startsWith('//') || value.includes('\\') || value.includes('%') || /[?#]/.test(value) || /(^|\/)\.\.?(\/|$)/.test(value)) {
       return fallback;
     }
     const path = value.replace(/\/+$/, '');
@@ -312,8 +318,7 @@ export function resolveAtlasPublicReadBase(raw: string | undefined, calyxBase: s
 }
 
 /** True only when a review build points the public Atlas reads away from the default. */
-export const ATLAS_PUBLIC_READ_OVERRIDDEN =
-  ATLAS_PUBLIC_READ_BASE_URL !== `${CALYX_BACKEND_BASE_URL}/atlas/public`;
+export const ATLAS_PUBLIC_READ_OVERRIDDEN = ATLAS_PUBLIC_READ_BASE_URL !== ATLAS_PUBLIC_READ_DEFAULT;
 
 /**
  * Request options for the three public Atlas reads. Production default: no
