@@ -31,7 +31,7 @@ import GrandTour from '@/components/atlas/GrandTour';
 import { tourPanelIndexFromParam, type TourStop } from '@/lib/grandTour';
 import { useAtlasFilters } from '@/contexts/AtlasFilterContext';
 import { SourceCitation } from '@/components/orchid/SourceBadges';
-import { resolveAtlasLocation, toPublicAtlasOccurrence } from '@/lib/atlasLocalitySafety';
+import { isAtlasLocationSensitive, resolveAtlasLocation, toPublicAtlasOccurrence } from '@/lib/atlasLocalitySafety';
 import { ATLAS_RECORDS_ZOOM, cellResolutionForZoom, hasActiveAtlasFilters } from '@/lib/atlasCells';
 import { atlasGeneraToLoad, atlasSpeciesScope } from '@/lib/atlasSpeciesScope';
 import AtlasSpeciesScopeBanner from '@/components/atlas/AtlasSpeciesScopeBanner';
@@ -567,11 +567,17 @@ function SpeciesCardOverlay({ selected, record, onClose }: { selected: AtlasOccu
  * pair, so the card opens this record's source even when the card's full-record
  * lookup has not found the row (the record is then a placeholder) or is still
  * loading. Without an id on the point, the looked-up record decides, as before.
+ * A protected record gets no source link at all.
  */
 function occurrenceSource(
-  selected: Pick<AtlasOccurrencePoint, 'dataset' | 'sourceRecordId'>,
+  selected: Pick<AtlasOccurrencePoint, 'dataset' | 'sourceRecordId' | 'iucnCode' | 'conservationStatus' | 'assessmentResolved'>,
   record: Pick<AtlasSpeciesRecord, 'dataset' | 'sourceRecordId' | 'isPlaceholder'> | null,
 ): { dataset?: string; sourceRecordId?: string } {
+  // A protected record (threatened, or its assessment unresolved) never links its source: a source
+  // record id lets anyone look the precise point up at GBIF or iNaturalist. Calyx already withholds
+  // the id for these records (public_occurrences.project_row); the card keeps the same rule whatever
+  // source the point came from.
+  if (isAtlasLocationSensitive(selected, 'public')) return { dataset: selected.dataset ?? record?.dataset, sourceRecordId: undefined };
   if (selected.sourceRecordId) return { dataset: selected.dataset, sourceRecordId: selected.sourceRecordId };
   if (record && !record.isPlaceholder) return { dataset: record.dataset ?? selected.dataset, sourceRecordId: record.sourceRecordId };
   return { dataset: selected.dataset, sourceRecordId: undefined };
