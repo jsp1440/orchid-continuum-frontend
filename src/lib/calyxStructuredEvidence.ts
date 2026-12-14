@@ -219,7 +219,9 @@ function edgeReferences(raw: Record<string, unknown>): EdgeReference[] | null {
 
 function relationshipItem(value: unknown): EvidenceItem | null {
   if (!isRecord(value)) return null;
-  const refs = "source_references" in value ? edgeReferences(value) : undefined;
+  const hasProjectedReferences = "source_references" in value;
+  const isMultiEdgeGroup = Array.isArray(value.edge_ids) && value.edge_ids.length > 1;
+  const refs = hasProjectedReferences ? edgeReferences(value) : isMultiEdgeGroup ? [] : undefined;
   if (refs === null) return null;
   const citation = value.citation_text;
   if (citation !== undefined && citation !== null && typeof citation !== "string") return null;
