@@ -31,6 +31,7 @@ import {
   Awaiting,
   ConservationChip,
   SourceCitation,
+  DatasetRecordCount,
   VerifiedBadge,
 } from '@/components/orchid/SourceBadges';
 import {
@@ -365,7 +366,7 @@ const SpeciesEcosystemView: React.FC<{ species: CanonicalSpecies; points: AtlasO
         <VerifiedBadge verified={species.curatedOccurrenceCount > 0} />
         <SourceCitation dataset="Orchid Continuum" sourceRecordId={species.id} />
         {species.ingestedOccurrenceCount > 0 && (
-          <SourceCitation dataset="GBIF" sourceRecordId={`${species.ingestedOccurrenceCount}`} />
+          <DatasetRecordCount dataset="GBIF" count={species.ingestedOccurrenceCount} />
         )}
       </div>
     </section>
