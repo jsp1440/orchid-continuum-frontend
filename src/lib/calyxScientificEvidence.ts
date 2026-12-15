@@ -281,7 +281,8 @@ export function readScientificEvidence(raw: unknown): CalyxEvidenceView {
   const base: CalyxEvidenceView = {
     ...emptyView("quiet", "turn", status),
     species: text(raw.species),
-    explanation: text(raw.explanation),
+    explanation: text(raw.explanation) ?? (status === "not_applicable" && raw.reason === "NAME_NOT_IN_GRAPH"
+      ? "Calyx could not match the name in the graph and cannot answer from these records." : null),
     code: text(raw.reason) ?? text(raw.error),
     provenance: provenanceOf(raw),
     boundary: boundaryOf(raw),

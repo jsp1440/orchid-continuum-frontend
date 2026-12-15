@@ -15,6 +15,7 @@ import Footer from '@/components/orchid/Footer';
 import FallbackImage from '@/components/orchid/FallbackImage';
 import HeroCarousel from '@/components/orchid/HeroCarousel';
 import ImageSourceIndicator from '@/components/orchid/ImageSourceIndicator';
+import LiveGenusProfile, { liveProfileGenus } from '@/components/orchid/LiveGenusProfile';
 import useSpeciesFavorites from '@/hooks/useSpeciesFavorites';
 import {
   authoredScientificName,
@@ -77,6 +78,7 @@ const NotFoundGenus: React.FC<{ name: string }> = ({ name }) => (
 
 const GenusProfile: React.FC<{ name: string }> = ({ name }) => {
   const entry: GenusEntry | undefined = useMemo(() => lookupGenus(name), [name]);
+  const liveGenus = useMemo(() => (entry ? null : liveProfileGenus(name)), [entry, name]);
   // Full trusted-image list for this genus (from /images/genus/{genus}). The
   // FIRST entry feeds the large featured hero image; the whole list builds the
   // per-plate image map.
@@ -287,7 +289,11 @@ const GenusProfile: React.FC<{ name: string }> = ({ name }) => {
 
       {!entry ? (
         <main className="pt-28 pb-20">
-          <NotFoundGenus name={name} />
+          {/* A genus outside the curated field guide (for example a Featured
+              Genus such as Phalaenopsis) still gets a profile built from the
+              public knowledge graph; only a segment that cannot be a genus
+              name ends here. */}
+          {liveGenus ? <LiveGenusProfile genus={liveGenus} /> : <NotFoundGenus name={name} />}
         </main>
       ) : (
         <main className="pt-28 pb-24">
