@@ -31,6 +31,7 @@ import GrandTour from '@/components/atlas/GrandTour';
 import { tourPanelIndexFromParam, type TourStop } from '@/lib/grandTour';
 import { useAtlasFilters } from '@/contexts/AtlasFilterContext';
 import { SourceCitation } from '@/components/orchid/SourceBadges';
+import { atlasCardSpeciesHref } from '@/lib/atlasCardNavigation';
 import { isAtlasLocationSensitive, resolveAtlasLocation, toPublicAtlasOccurrence } from '@/lib/atlasLocalitySafety';
 import { ATLAS_RECORDS_ZOOM, cellResolutionForZoom, hasActiveAtlasFilters } from '@/lib/atlasCells';
 import { atlasGeneraToLoad, atlasSpeciesScope } from '@/lib/atlasSpeciesScope';
@@ -550,7 +551,7 @@ function SpeciesCardOverlay({ selected, record, onClose }: { selected: AtlasOccu
             <div className="mt-5 pt-4 border-t border-white/[0.06] font-mono text-[9px] tracking-[0.22em] uppercase text-[#5e5a4e]">{record?.sourceCredit ?? 'Orchid Continuum approved library'}</div>
             <div className="mt-6 flex flex-wrap gap-2 items-center">{(selected.sourceRecordId || record?.sourceRecordId || selected.dataset) && <SourceCitation {...occurrenceSource(selected, record)} occurrenceId={selected.id} />}</div>
             <div className="mt-5 flex flex-wrap gap-3">
-              <Link to={`/species/${encodeURIComponent(selected.taxonomyId ?? record?.taxonomyId ?? canonicalSlug(selected.canonicalName))}`} className="font-mono text-[11px] tracking-[0.22em] uppercase px-5 py-2.5 rounded-full bg-[#c9a24a] text-[#14140a] hover:bg-[#deb866] transition-colors inline-flex items-center gap-2">Open Species Card</Link>
+              <Link to={atlasCardSpeciesHref(selected.canonicalName, selected.taxonomyId ?? record?.taxonomyId)} className="font-mono text-[11px] tracking-[0.22em] uppercase px-5 py-2.5 rounded-full bg-[#c9a24a] text-[#14140a] hover:bg-[#deb866] transition-colors inline-flex items-center gap-2">Open Species Card</Link>
               <Link to={`/ecosystems/${encodeURIComponent(selected.taxonomyId ?? record?.taxonomyId ?? canonicalSlug(selected.canonicalName))}`} className="font-mono text-[11px] tracking-[0.22em] uppercase px-5 py-2.5 rounded-full border border-white/20 text-[#faf7f2] hover:border-[#c9a24a]/60 hover:text-[#c9a24a] transition-colors">View Habitat Journey</Link>
               {selected.habitat && <Link to={`/habitats/${encodeURIComponent(canonicalSlug(selected.habitat))}`} className="font-mono text-[11px] tracking-[0.22em] uppercase px-5 py-2.5 rounded-full border border-white/20 text-[#faf7f2] hover:border-[#c9a24a]/60 hover:text-[#c9a24a] transition-colors">Open biome</Link>}
             </div>
