@@ -41,7 +41,7 @@
 
 
 import { supabase } from './supabase';
-import { hasThreatAssessment, toPublicAtlasOccurrence } from './atlasLocalitySafety';
+import { hasThreatAssessment, isAtlasLocationSensitive, toPublicAtlasOccurrence } from './atlasLocalitySafety';
 import {
   ATLAS_PUBLIC_CELLS_URL,
   ATLAS_PUBLIC_CURATED_URL,
@@ -2246,6 +2246,16 @@ export async function fetchOrchidImageLibrary(): Promise<OrchidImageAsset[]> {
   for (const a of atlasRows) {
     if (!a.media_url) continue;
     const linked = a.species_id ? speciesById.get(a.species_id) : undefined;
+    // The occurrence row's own assessment decides, as on the Atlas record card:
+    // a threatened or unresolved record is protected, so its photograph and
+    // source record never reach the public gallery (the server strips them
+    // too; this keeps the rule if a row ever arrives with them).
+    const conservationStatus = a.conservation_status ?? linked?.conservation_status ?? undefined;
+    const iucnCode = a.iucn_code ?? linked?.iucn_code ?? undefined;
+    // Same derivation as the Atlas points: a row without a recognised
+    // assessment or an explicit assessment_resolved=true counts as unresolved.
+    const assessmentResolved = hasThreatAssessment(iucnCode, conservationStatus) || a.assessment_resolved === true;
+    if (isAtlasLocationSensitive({ iucnCode, conservationStatus, assessmentResolved }, 'public')) continue;
     const sci = linked ? buildScientificName(linked) : a.scientific_name;
     out.push({
       id: `atlas:${a.id}`,
@@ -2259,8 +2269,8 @@ export async function fetchOrchidImageLibrary(): Promise<OrchidImageAsset[]> {
       habitat: a.habitat ?? linked?.habitat ?? undefined,
       country: a.country ?? undefined,
       region: a.region ?? undefined,
-      conservationStatus: linked?.conservation_status ?? undefined,
-      iucnCode: linked?.iucn_code ?? undefined,
+      conservationStatus,
+      iucnCode,
       occurrenceId: a.id,
       lat: a.lat,
       lng: a.lng,
