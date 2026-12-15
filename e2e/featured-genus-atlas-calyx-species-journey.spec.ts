@@ -205,3 +205,27 @@ test.describe(`ipad ${IPAD.width}x${IPAD.height}`, () => {
     await capture(page, testInfo, 'ipad-journey-5-calyx-unknown-species-unconfirmed');
   });
 });
+
+test('direct visitor URLs reload as the SPA and API requests stay on the reference backend', async ({ page }) => {
+  const backend = process.env.REFERENCE_BACKEND_URL;
+  const observed: URL[] = [];
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url());
+    if (/^\/(api\/|atlas\/public\/)/.test(url.pathname)) observed.push(url);
+    return url.origin === backend || url.origin === process.env.E2E_APP_URL ? route.continue() : route.abort();
+  });
+  for (const path of ['/homepage-recovery-preview', '/species/Example%20alba?name=Example%20alba',
+    '/atlas?species=Example%20alba', '/calyx', '/knowledge-graph?genus=Example']) {
+    const response = await page.goto(path);
+    expect(response?.status()).toBe(200);
+    expect(response?.headers()['content-type']).toContain('text/html');
+    await expect(page.locator('#root')).not.toBeEmpty();
+    if (path === '/homepage-recovery-preview') {
+      await expect.poll(() => observed.some(u => u.pathname.startsWith('/api/media/genus/'))).toBe(true);
+    }
+    if (path.startsWith('/atlas?')) {
+      await expect.poll(() => observed.some(u => u.pathname === '/atlas/public/occurrences' && u.searchParams.get('genus') === 'Example')).toBe(true);
+    }
+  }
+  expect(observed.filter(u => u.origin !== backend).map(u => u.origin)).toEqual([]);
+});
