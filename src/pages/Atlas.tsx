@@ -31,7 +31,8 @@ import GrandTour from '@/components/atlas/GrandTour';
 import { tourPanelIndexFromParam, type TourStop } from '@/lib/grandTour';
 import { useAtlasFilters } from '@/contexts/AtlasFilterContext';
 import { SourceCitation } from '@/components/orchid/SourceBadges';
-import { resolveAtlasLocation, toPublicAtlasOccurrence } from '@/lib/atlasLocalitySafety';
+import { atlasCardSpeciesHref } from '@/lib/atlasCardNavigation';
+import { isAtlasLocationSensitive, resolveAtlasLocation, toPublicAtlasOccurrence } from '@/lib/atlasLocalitySafety';
 import { ATLAS_RECORDS_ZOOM, cellResolutionForZoom, hasActiveAtlasFilters } from '@/lib/atlasCells';
 import { atlasGeneraToLoad, atlasSpeciesScope } from '@/lib/atlasSpeciesScope';
 import AtlasSpeciesScopeBanner from '@/components/atlas/AtlasSpeciesScopeBanner';
@@ -548,9 +549,9 @@ function SpeciesCardOverlay({ selected, record, onClose }: { selected: AtlasOccu
               <Row icon={Database} label="Source · record"><div className="font-mono text-[10px] tracking-[0.18em] uppercase">{record?.dataset ?? selected.dataset} · {selected.id}</div></Row>
             </div>
             <div className="mt-5 pt-4 border-t border-white/[0.06] font-mono text-[9px] tracking-[0.22em] uppercase text-[#5e5a4e]">{record?.sourceCredit ?? 'Orchid Continuum approved library'}</div>
-            <div className="mt-6 flex flex-wrap gap-2 items-center">{(record?.sourceRecordId || selected.dataset) && <SourceCitation dataset={record?.dataset ?? selected.dataset} sourceRecordId={record?.sourceRecordId} occurrenceId={selected.id} />}</div>
+            <div className="mt-6 flex flex-wrap gap-2 items-center">{(selected.sourceRecordId || record?.sourceRecordId || selected.dataset) && <SourceCitation {...occurrenceSource(selected, record)} occurrenceId={selected.id} />}</div>
             <div className="mt-5 flex flex-wrap gap-3">
-              <Link to={`/species/${encodeURIComponent(selected.taxonomyId ?? record?.taxonomyId ?? canonicalSlug(selected.canonicalName))}`} className="font-mono text-[11px] tracking-[0.22em] uppercase px-5 py-2.5 rounded-full bg-[#c9a24a] text-[#14140a] hover:bg-[#deb866] transition-colors inline-flex items-center gap-2">Open Species Card</Link>
+              <Link to={atlasCardSpeciesHref(selected.canonicalName, selected.taxonomyId ?? record?.taxonomyId)} className="font-mono text-[11px] tracking-[0.22em] uppercase px-5 py-2.5 rounded-full bg-[#c9a24a] text-[#14140a] hover:bg-[#deb866] transition-colors inline-flex items-center gap-2">Open Species Card</Link>
               <Link to={`/ecosystems/${encodeURIComponent(selected.taxonomyId ?? record?.taxonomyId ?? canonicalSlug(selected.canonicalName))}`} className="font-mono text-[11px] tracking-[0.22em] uppercase px-5 py-2.5 rounded-full border border-white/20 text-[#faf7f2] hover:border-[#c9a24a]/60 hover:text-[#c9a24a] transition-colors">View Habitat Journey</Link>
               {selected.habitat && <Link to={`/habitats/${encodeURIComponent(canonicalSlug(selected.habitat))}`} className="font-mono text-[11px] tracking-[0.22em] uppercase px-5 py-2.5 rounded-full border border-white/20 text-[#faf7f2] hover:border-[#c9a24a]/60 hover:text-[#c9a24a] transition-colors">Open biome</Link>}
             </div>
@@ -559,6 +560,28 @@ function SpeciesCardOverlay({ selected, record, onClose }: { selected: AtlasOccu
       </div>
     </div>
   );
+}
+
+/**
+ * The source a record card links to. The occurrence's own dataset and source
+ * record id (sent by the public Atlas route with every record) come first, as a
+ * pair, so the card opens this record's source even when the card's full-record
+ * lookup has not found the row (the record is then a placeholder) or is still
+ * loading. Without an id on the point, the looked-up record decides, as before.
+ * A protected record gets no source link at all.
+ */
+function occurrenceSource(
+  selected: Pick<AtlasOccurrencePoint, 'dataset' | 'sourceRecordId' | 'iucnCode' | 'conservationStatus' | 'assessmentResolved'>,
+  record: Pick<AtlasSpeciesRecord, 'dataset' | 'sourceRecordId' | 'isPlaceholder'> | null,
+): { dataset?: string; sourceRecordId?: string } {
+  // A protected record (threatened, or its assessment unresolved) never links its source: a source
+  // record id lets anyone look the precise point up at GBIF or iNaturalist. Calyx already withholds
+  // the id for these records (public_occurrences.project_row); the card keeps the same rule whatever
+  // source the point came from.
+  if (isAtlasLocationSensitive(selected, 'public')) return { dataset: selected.dataset ?? record?.dataset, sourceRecordId: undefined };
+  if (selected.sourceRecordId) return { dataset: selected.dataset, sourceRecordId: selected.sourceRecordId };
+  if (record && !record.isPlaceholder) return { dataset: record.dataset ?? selected.dataset, sourceRecordId: record.sourceRecordId };
+  return { dataset: selected.dataset, sourceRecordId: undefined };
 }
 
 /** Public cell size and notice for the card; the card never shows a coordinate or locality text. */
