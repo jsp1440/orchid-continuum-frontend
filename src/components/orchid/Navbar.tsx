@@ -85,6 +85,8 @@ const Navbar: React.FC<NavbarProps> = ({ topOffset = 0 }) => {
   const location = useLocation();
   const { user, signOut } = useAuth();
   const accountRef = useRef<HTMLDivElement>(null);
+  const moreRef = useRef<HTMLDivElement>(null);
+  const moreButtonRef = useRef<HTMLButtonElement>(null);
 
   const atlasGenus = (() => {
     if (!(location.pathname === '/atlas' || location.pathname.startsWith('/atlas/'))) return null;
@@ -110,6 +112,30 @@ const Navbar: React.FC<NavbarProps> = ({ topOffset = 0 }) => {
     document.addEventListener('mousedown', onClick);
     return () => document.removeEventListener('mousedown', onClick);
   }, [accountOpen]);
+
+  // On a touch screen there is no pointer leaving the menu, so the More menu
+  // also closes on a tap anywhere outside it, and on Escape for a keyboard.
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onPointerDown = (e: PointerEvent | MouseEvent | TouchEvent) => {
+      if (moreRef.current && !moreRef.current.contains(e.target as Node)) setMoreOpen(false);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setMoreOpen(false);
+      moreButtonRef.current?.focus();
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('touchstart', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('touchstart', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [moreOpen]);
 
   const go = (l: Linkish) => {
     if (l.external && l.href) window.open(l.href, '_blank', 'noopener,noreferrer');
@@ -145,8 +171,8 @@ const Navbar: React.FC<NavbarProps> = ({ topOffset = 0 }) => {
               if (l.external && l.href) return <a key={l.label} href={l.href} target="_blank" rel="noopener noreferrer" className={baseCls}>{l.label}<ExternalLink className="h-3 w-3 opacity-60" aria-hidden="true" /></a>;
               return <button key={l.route} onClick={() => go(l)} className={baseCls}>{l.label}</button>;
             })}
-            <div className="relative" onPointerEnter={e => { if (e.pointerType === 'mouse') setMoreOpen(true); }} onPointerLeave={e => { if (e.pointerType === 'mouse') setMoreOpen(false); }}>
-              <button type="button" onClick={() => setMoreOpen(o => !o)} className={'inline-flex items-center gap-1 font-mono text-[11px] tracking-[0.18em] uppercase transition-colors ' + (anySecondaryActive ? 'text-forest' : 'text-charcoal/70 hover:text-forest')}>More<ChevronDown className={'h-3 w-3 transition-transform ' + (moreOpen ? 'rotate-180' : '')} /></button>
+            <div ref={moreRef} className="relative" onPointerEnter={e => { if (e.pointerType === 'mouse') setMoreOpen(true); }} onPointerLeave={e => { if (e.pointerType === 'mouse') setMoreOpen(false); }}>
+              <button ref={moreButtonRef} type="button" aria-haspopup="true" aria-expanded={moreOpen} onClick={() => setMoreOpen(o => !o)} className={'inline-flex items-center gap-1 font-mono text-[11px] tracking-[0.18em] uppercase transition-colors ' + (anySecondaryActive ? 'text-forest' : 'text-charcoal/70 hover:text-forest')}>More<ChevronDown className={'h-3 w-3 transition-transform ' + (moreOpen ? 'rotate-180' : '')} /></button>
               {moreOpen && <div className="absolute top-full right-0 mt-3 w-[640px] max-w-[calc(100vw-3rem)] rounded-sm border border-quiet bg-warm-white shadow-[0_24px_60px_-24px_rgba(28,26,23,0.25)] p-6"><div className="grid grid-cols-3 gap-6">{MORE_GROUPS.map(g => <div key={g.title}><div className="font-mono text-[10px] tracking-[0.25em] uppercase text-gold mb-3">{g.title}</div><ul className="space-y-1">{g.items.map(it => <li key={it.route}><button onClick={() => go(it)} className={'block w-full text-left rounded-sm px-3 py-2 transition-colors ' + (isActive(it) ? 'bg-[#f5f0e8] text-forest' : 'text-ink hover:bg-[#f5f0e8] hover:text-forest')}><div className="font-display text-[15px]">{it.label}</div>{it.description && <div className="font-body text-[12px] text-charcoal/70 mt-0.5 leading-snug">{it.description}</div>}</button></li>)}</ul></div>)}</div></div>}
             </div>
             <FavoritesMenu />

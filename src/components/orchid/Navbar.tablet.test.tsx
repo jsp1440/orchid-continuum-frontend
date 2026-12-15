@@ -114,6 +114,43 @@ describe('More menu on a touch screen', () => {
   });
 });
 
+describe('More menu closes without a second tap on More', () => {
+  async function openByTap() {
+    await mount();
+    const button = moreButton();
+    await dispatch(button, new PointerEvent('pointerover', { bubbles: true, pointerType: 'touch' }));
+    await dispatch(button, new MouseEvent('click', { bubbles: true }));
+    expect(moreMenuOpen()).toBe(true);
+    return button;
+  }
+
+  it('closes on a tap anywhere outside it', async () => {
+    await openByTap();
+    const outside = document.createElement('main');
+    document.body.appendChild(outside);
+    await dispatch(outside, new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' }));
+    expect(moreMenuOpen()).toBe(false);
+    outside.remove();
+  });
+
+  it('stays open for a tap inside the menu', async () => {
+    await openByTap();
+    const heading = [...container.querySelectorAll('div')].find((d) => d.textContent === 'Communities');
+    expect(heading).toBeDefined();
+    await dispatch(heading!, new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' }));
+    expect(moreMenuOpen()).toBe(true);
+  });
+
+  it('closes on Escape and returns focus to More', async () => {
+    const button = await openByTap();
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    await dispatch(document.body, new KeyboardEvent('keydown', { bubbles: true, key: 'Escape' }));
+    expect(moreMenuOpen()).toBe(false);
+    expect(document.activeElement).toBe(button);
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+  });
+});
+
 describe('navigation layout at iPad widths', () => {
   it('keeps the inline link row for widths of 1280px and up, where it fits', async () => {
     await mount();
