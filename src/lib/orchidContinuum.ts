@@ -368,6 +368,25 @@ export function didAtlasLoadFail(): boolean {
 }
 
 /**
+ * The curated feed (`/atlas/public/curated-occurrences`) is a separate source
+ * from the general occurrence feed: Calyx reads it from the species table, the
+ * general feed from its own database. Its failure never blocks or empties the
+ * general feed; it is recorded here, with the server's error code when one was
+ * sent (for example ATLAS_SOURCE_NOT_CONFIGURED, HTTP 503), so a review build
+ * can tell "no curated points" from "curated source not connected".
+ */
+export interface CuratedAtlasStatus {
+  state: 'unknown' | 'ok' | 'unavailable';
+  httpStatus?: number;
+  code?: string;
+}
+let curatedAtlasStatus: CuratedAtlasStatus = { state: 'unknown' };
+
+export function getCuratedAtlasStatus(): CuratedAtlasStatus {
+  return curatedAtlasStatus;
+}
+
+/**
  * True when the atlas occurrence load returned SOME rows but stopped early
  * because a later page exhausted its retries: the map is incomplete, which
  * must not be presented as a complete record set.
@@ -568,7 +587,18 @@ async function loadCuratedPublicOccurrences(): Promise<Map<string, SpeciesOccurr
   const out = new Map<string, SpeciesOccurrence[]>();
   try {
     const res = await fetch(ATLAS_PUBLIC_CURATED_URL, atlasPublicReadInit({ headers: { Accept: 'application/json' } }));
-    if (!res.ok) return out;
+    if (!res.ok) {
+      let code: string | undefined;
+      try {
+        const detail = ((await res.json()) as { detail?: { code?: unknown } } | null)?.detail;
+        if (typeof detail?.code === 'string' && /^[A-Z0-9_]{1,64}$/.test(detail.code)) code = detail.code;
+      } catch {
+        // No readable error body; the HTTP status is still recorded.
+      }
+      curatedAtlasStatus = { state: 'unavailable', httpStatus: res.status, code };
+      console.warn(`[orchidContinuum] curated occurrence feed unavailable: HTTP ${res.status}${code ? ` ${code}` : ''}`);
+      return out;
+    }
     const body = (await res.json()) as {
       items?: {
         species_id: string;
@@ -595,7 +625,9 @@ async function loadCuratedPublicOccurrences(): Promise<Map<string, SpeciesOccurr
       };
       out.set(item.species_id, list);
     }
+    curatedAtlasStatus = { state: 'ok', httpStatus: res.status };
   } catch (err) {
+    curatedAtlasStatus = { state: 'unavailable' };
     console.warn('[orchidContinuum] curated occurrence fetch threw:', err);
   }
   return out;
@@ -1689,6 +1721,7 @@ export function resetOrchidContinuumCaches(): void {
   atlasLoadFailed = false;
   atlasLoadIncomplete = false;
   atlasLoadCapped = false;
+  curatedAtlasStatus = { state: 'unknown' };
   atlasCellCache.clear();
   atlasGenusCache.clear();
 }
