@@ -9,10 +9,10 @@ function read(relativePath: string): string {
 }
 
 describe('homepage Atlas source integrity', () => {
-  it('mounts the Continuum-native Atlas window instead of the legacy diagnostics map', () => {
+  it('mounts the recovered Living Atlas instead of the legacy diagnostics map', () => {
     const layout = read('src/components/AppLayout.tsx');
-    expect(layout).toContain("import HomeAtlasContinuum from './orchid/HomeAtlasContinuum'");
-    expect(layout).toContain('<HomeAtlasContinuum />');
+    expect(layout).toContain("import HomepageAtlasExperience from '@/features/homepage-recovery/HomepageAtlasExperience'");
+    expect(layout).toContain('<HomepageAtlasExperience />');
     expect(layout).not.toContain("import HomeAtlas from './orchid/HomeAtlas'");
     expect(layout).not.toContain('<HomeAtlas />');
   });

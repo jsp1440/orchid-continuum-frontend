@@ -1,15 +1,15 @@
 import { expect, test } from '@playwright/test';
 
-test('visitors can open the rotating genus gallery from home and return to the genus panel', async ({ page }) => {
+test('visitors can open the gallery in place and follow the existing footer deep link', async ({ page }) => {
   await page.route('**/*', route => {
     const { hostname } = new URL(route.request().url());
     return ['localhost', '127.0.0.1'].includes(hostname) ? route.continue() : route.abort();
   });
   await page.goto('/');
-  const genus = page.locator('#featured-genus-title');
+  const genus = page.locator('#featured-heading');
   const name = (await genus.innerText()).trim();
-  await page.getByRole('link', { name: 'Explore the species gallery' }).click();
-  await expect(page).toHaveURL(/\/homepage-recovery-preview#featured-genus$/);
+  await page.getByRole('link', { name: /Begin with a living genus/ }).click();
+  await expect(page).toHaveURL(/\/#featured-genus$/);
   await expect(page.locator('#featured-heading')).toHaveText(name);
   await expect(page.locator('#featured-heading')).toBeInViewport();
 
