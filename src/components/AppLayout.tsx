@@ -1,11 +1,12 @@
 import React, { useEffect } from 'react';
-import { useLocation } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import HomeSpeciesExhibit from '@/components/orchid/HomeSpeciesExhibit';
 import { DailyGenusProvider } from '@/lib/dailyGenusContext';
 import Navbar from './orchid/Navbar';
 import HomeContinuumIntro from './orchid/HomeContinuumIntro';
 import HeroOrchid from './orchid/HeroOrchid';
-import DailyGenusFeature from './orchid/DailyGenusFeature';
+import FeaturedGenusExperience from '@/features/homepage-recovery/FeaturedGenusExperience';
+import '@/features/homepage-recovery/recovery.css';
 import CapabilityGrid from './orchid/CapabilityGrid';
 import HomeAtlasContinuum from './orchid/HomeAtlasContinuum';
 import PublicCalyxGuide from './orchid/PublicCalyxGuide';
@@ -76,11 +77,21 @@ const AppLayout: React.FC = () => {
           <SafeSection name="Home hero"><HeroOrchid /></SafeSection>
 
           <div id="species-in-focus">
-            <SafeSection name="Genus of the Day"><DailyGenusFeature /></SafeSection>
+            <SafeSection name="Featured Genus">
+              <div className="homepage-recovery">
+                <FeaturedGenusExperience />
+              </div>
+            </SafeSection>
             <SafeSection name="Species evidence"><HomeSpeciesExhibit /></SafeSection>
           </div>
 
           <SafeSection name="Explore Orchid Continuum"><CapabilityGrid /></SafeSection>
+
+          <section aria-labelledby="home-research-title" className="mx-auto my-8 max-w-5xl rounded-2xl bg-[#f7f5ed] px-6 py-8 text-[#173b30]">
+            <h2 id="home-research-title" className="font-serif text-3xl">Research &amp; Innovation</h2>
+            <p className="mt-3">See how a scientific paper can become evidence for the orchid knowledge graph, and how Calyx uses that evidence.</p>
+            <Link className="mt-4 inline-block font-semibold underline" to="/research/literature-extraction">Explore the scientific literature project</Link>
+          </section>
 
           <div>
             <SafeSection name="Atlas"><HomeAtlasContinuum /></SafeSection>

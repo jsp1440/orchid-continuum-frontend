@@ -17,6 +17,7 @@
 
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -33,12 +34,24 @@ vi.stubGlobal(
   vi.fn(async () => new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } })),
 );
 
+vi.stubGlobal("IntersectionObserver", class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+});
+
 const { default: AppLayout } = await import("@/components/AppLayout");
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let container: HTMLDivElement;
 let root: Root;
+
+const TestHomepage = () => (
+  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <AppLayout />
+  </QueryClientProvider>
+);
 
 beforeEach(() => {
   container = document.createElement("div");
@@ -58,7 +71,7 @@ describe("AppLayout renders the public homepage", () => {
       act(() => {
         root.render(
           <MemoryRouter initialEntries={["/"]}>
-            <AppLayout />
+            <TestHomepage />
           </MemoryRouter>,
         );
       }),
@@ -69,7 +82,7 @@ describe("AppLayout renders the public homepage", () => {
     act(() => {
       root.render(
         <MemoryRouter initialEntries={["/"]}>
-          <AppLayout />
+          <TestHomepage />
         </MemoryRouter>,
       );
     });
@@ -81,7 +94,7 @@ describe("AppLayout renders the public homepage", () => {
     act(() => {
       root.render(
         <MemoryRouter initialEntries={["/"]}>
-          <AppLayout />
+          <TestHomepage />
         </MemoryRouter>,
       );
     });
@@ -93,7 +106,7 @@ describe("AppLayout renders the public homepage", () => {
     act(() => {
       root.render(
         <MemoryRouter initialEntries={["/"]}>
-          <AppLayout />
+          <TestHomepage />
         </MemoryRouter>,
       );
     });
@@ -109,5 +122,12 @@ describe("AppLayout renders the public homepage", () => {
 
     const links = Array.from(intro!.querySelectorAll("a")).map((a) => a.getAttribute("href"));
     expect(links).toEqual(expect.arrayContaining(["/species", "/atlas", "/calyx", "/lexicon"]));
+  });
+  it("shows the recovered genus exhibit and a public research link", () => {
+    act(() => {
+      root.render(<MemoryRouter initialEntries={["/"]}><TestHomepage /></MemoryRouter>);
+    });
+    expect(container.querySelector("#featured-genus")).not.toBeNull();
+    expect(container.querySelector('a[href="/research/literature-extraction"]')).not.toBeNull();
   });
 });
