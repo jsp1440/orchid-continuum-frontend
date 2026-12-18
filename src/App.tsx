@@ -18,7 +18,7 @@ import Index from "./pages/Index";
 import NotFound from "./pages/NotFound";
 import SpeciesDossier from "./pages/SpeciesDossier";
 import About from "./pages/About";
-import Atlas from "./pages/Atlas";
+import AtlasRoute from "./pages/AtlasRoute";
 const HomepageRecoveryPreview = lazy(() => import("./pages/HomepageRecoveryPreview"));
 const AtlasNext = lazy(() => import("./pages/AtlasNext"));
 const AtlasChecklistPage = lazy(() => import("./features/atlas-checklist/AtlasChecklistPage"));
@@ -113,7 +113,7 @@ const App = () => (
                   <Route path="/about" element={<About />} />
                   {/* Retired: the Ecuador expedition embedded an external service that no longer exists. Its content lives on as the Grand Tour's Andes stop. */}
                   <Route path="/atlas/ecuador" element={<Navigate to={grandTourStopPath(ANDES_TOUR_STOP_NUMBER)} replace />} />
-                  <Route path="/atlas" element={<Atlas />} />
+                  <Route path="/atlas" element={<AtlasRoute />} />
                   <Route
                     path="/atlas-next"
                     element={
@@ -130,7 +130,7 @@ const App = () => (
                       </Suspense>
                     }
                   />
-                  <Route path="/atlas/:species" element={<Atlas />} />
+                  <Route path="/atlas/:species" element={<AtlasRoute />} />
                   <Route path="/admin" element={<AdminCenter />} />
                   <Route path="/control-center" element={<AdminCenter />} />
                   <Route path="/mission-control" element={<ProtectedRoute title="Mission Control · authenticated members" description="Sign in before viewing operational telemetry. Owner-authorized actions remain separately gated."><MissionControlEntry /></ProtectedRoute>} />

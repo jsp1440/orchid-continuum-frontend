@@ -5,10 +5,12 @@ import { MemoryRouter } from 'react-router-dom';
 
 import AtlasSpeciesScopeBanner from '@/components/atlas/AtlasSpeciesScopeBanner';
 import {
+  atlasCanonicalSpeciesLocation,
   atlasGeneraToLoad,
   atlasSpeciesCalyxHref,
   atlasSpeciesDossierHref,
   atlasSpeciesScope,
+  canonicalAtlasSpeciesName,
   summarizeScopedCells,
 } from '@/lib/atlasSpeciesScope';
 import {
@@ -131,5 +133,29 @@ describe('AtlasSpeciesScopeBanner', () => {
   it('shows loading while the genus is read', () => {
     renderBanner({ load: 'loading' });
     expect(screen.getByTestId('atlas-species-scope').dataset.scopeState).toBe('loading');
+  });
+});
+
+describe('direct Atlas species addresses', () => {
+  it('reads one binomial in any case or separator form, and nothing else', () => {
+    for (const raw of ['Vanilla albida', 'vanilla albida', 'VANILLA ALBIDA', 'vanilla-albida', 'Vanilla_albida', 'Vanilla+albida', ' Vanilla  albida ']) {
+      expect(canonicalAtlasSpeciesName(raw)).toBe('Vanilla albida');
+    }
+    expect(canonicalAtlasSpeciesName('Neottia nidus-avis')).toBe('Neottia nidus-avis');
+    for (const raw of ['6056', 'Vanilla', 'Vanilla albida Blume', 'Vanilla × tahitensis', 'oc-tax-123', '', null, undefined]) {
+      expect(canonicalAtlasSpeciesName(raw)).toBeNull();
+    }
+  });
+
+  it('sends a path or non-canonical query to the dossier address, and leaves the rest alone', () => {
+    expect(atlasCanonicalSpeciesLocation('Vanilla albida', '')).toBe('/atlas?species=Vanilla+albida');
+    expect(atlasCanonicalSpeciesLocation('vanilla-albida', '?tour=3')).toBe('/atlas?tour=3&species=Vanilla+albida');
+    expect(atlasCanonicalSpeciesLocation(undefined, '?species=vanilla%20albida')).toBe('/atlas?species=Vanilla+albida');
+    expect(atlasCanonicalSpeciesLocation(undefined, '?species=Vanilla+albida')).toBeNull();
+    expect(atlasCanonicalSpeciesLocation(undefined, '?species=Vanilla+albida|Vanilla+planifolia')).toBeNull();
+    expect(atlasCanonicalSpeciesLocation(undefined, '?genera=Vanilla')).toBeNull();
+    expect(atlasCanonicalSpeciesLocation('6056', '')).toBeNull();
+    // An explicit query species wins over the path segment.
+    expect(atlasCanonicalSpeciesLocation('Vanilla planifolia', '?species=Vanilla+albida')).toBe('/atlas?species=Vanilla+albida');
   });
 });

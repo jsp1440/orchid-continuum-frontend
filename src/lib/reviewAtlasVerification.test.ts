@@ -1,0 +1,110 @@
+// FIXTURES ONLY. These tests use a mocked fetch to check the live checker's
+// logic. They say nothing about what the review site serves today.
+import { describe, expect, it } from 'vitest';
+import { verifyReviewAtlas } from '../../scripts/verify-review-atlas.mjs';
+
+const SHELL = '<!doctype html><html><head></head><body><div id="root"></div></body></html>';
+const html = () => new Response(SHELL, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } });
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+const row = (over: Record<string, unknown> = {}) => ({
+  id: 'gbif:111',
+  scientific_name: 'Vanilla albida',
+  source_dataset: 'gbif',
+  source_record_id: '111',
+  threat_tier: null,
+  assessment_resolved: true,
+  location: { cell_deg: 0.1, cell_lat: 1.05, cell_lng: 103.85 },
+  ...over,
+});
+
+const CURATED_DOWN = json(
+  { detail: { code: 'ATLAS_SOURCE_NOT_CONFIGURED', message: 'The Atlas occurrence source is not reachable.' } },
+  503,
+);
+
+function mockFetch(handlers: { feed?: () => Response; curated?: () => Response; gbif?: () => Response; route?: () => Response }) {
+  const calls: Array<{ url: string; init?: RequestInit }> = [];
+  const fetchImpl = async (url: string, init?: RequestInit) => {
+    calls.push({ url, init });
+    if (url.includes('/calyx-atlas-public/occurrences')) return (handlers.feed ?? (() => json({ items: [row()] })))();
+    if (url.includes('/calyx-atlas-public/curated-occurrences')) return (handlers.curated ?? (() => CURATED_DOWN.clone()))();
+    if (url.startsWith('https://api.gbif.org/')) return (handlers.gbif ?? (() => json({ key: 111 })))();
+    return (handlers.route ?? html)();
+  };
+  return { fetchImpl, calls };
+}
+
+describe('review Atlas live checker (mocked fetch)', () => {
+  it('passes with direct links, a JSON general feed and a sourced Vanilla record, and reports the curated 503 on its own', async () => {
+    const { fetchImpl, calls } = mockFetch({});
+    const report = await verifyReviewAtlas({ baseUrl: 'https://review.test/', fetchImpl });
+
+    expect(report.passed).toBe(true);
+    expect(report.direct_links.map((r: { path: string }) => r.path)).toEqual([
+      '/atlas',
+      '/atlas?species=Vanilla%20albida',
+      '/atlas/Vanilla%20albida',
+      '/species/Vanilla%20albida',
+    ]);
+    expect(report.sourced_record).toMatchObject({
+      source_record_id: '111',
+      source_url: 'https://www.gbif.org/occurrence/111',
+      is_requested_species: true,
+      source_opens: true,
+    });
+    expect(report.curated_feed).toMatchObject({ state: 'unavailable', status: 503, code: 'ATLAS_SOURCE_NOT_CONFIGURED' });
+    for (const call of calls) {
+      expect(call.init?.credentials ?? 'omit').toBe('omit');
+      expect(JSON.stringify(call.init?.headers ?? {})).not.toMatch(/authorization/i);
+    }
+  });
+
+  it('fails when the Atlas rewrite sits below the SPA fallback and the feed returns the HTML shell', async () => {
+    const { fetchImpl } = mockFetch({ feed: html });
+    const report = await verifyReviewAtlas({ baseUrl: 'https://review.test', fetchImpl });
+    expect(report.passed).toBe(false);
+    expect(report.failures.join('\n')).toMatch(/HTML app shell: the Atlas rewrite is missing or below/);
+  });
+
+  it('fails a direct link that the static host answers with 404', async () => {
+    const { fetchImpl } = mockFetch({ route: () => new Response('Not Found', { status: 404, headers: { 'content-type': 'text/plain' } }) });
+    const report = await verifyReviewAtlas({ baseUrl: 'https://review.test', fetchImpl });
+    expect(report.passed).toBe(false);
+    expect(report.failures.some((f: string) => f.startsWith('direct link /atlas'))).toBe(true);
+  });
+
+  it('says plainly when no record carries an openable source, instead of substituting one', async () => {
+    const { fetchImpl } = mockFetch({ feed: () => json({ items: [row({ source_record_id: null, id: 'x:1' })] }) });
+    const report = await verifyReviewAtlas({ baseUrl: 'https://review.test', fetchImpl });
+    expect(report.sourced_record).toBeNull();
+    expect(report.sourced_record_note).toMatch(/No Vanilla record in the reachable general feed carries an openable/);
+  });
+
+  it('flags a protected record that carries a source id, locality text, or a cell finer than 0.1°', async () => {
+    const { fetchImpl } = mockFetch({
+      feed: () => json({
+        items: [
+          row({ id: 'p:1', threat_tier: 'EN' }),
+          row({ id: 'l:1', locality: 'near the falls' }),
+          row({ id: 'c:1', location: { cell_deg: 0.01 } }),
+        ],
+      }),
+    });
+    const report = await verifyReviewAtlas({ baseUrl: 'https://review.test', fetchImpl });
+    expect(report.passed).toBe(false);
+    expect(report.privacy.problems).toEqual([
+      'item p:1: protected record carries a source record id',
+      'item l:1: carries locality',
+      'item c:1: cell 0.01 is below the 0.1° public floor',
+    ]);
+  });
+
+  it('reports a working curated feed without letting it change the general result', async () => {
+    const { fetchImpl } = mockFetch({ curated: () => json({ items: [{}, {}] }) });
+    const report = await verifyReviewAtlas({ baseUrl: 'https://review.test', fetchImpl });
+    expect(report.passed).toBe(true);
+    expect(report.curated_feed).toMatchObject({ state: 'ok', status: 200, items: 2 });
+  });
+});

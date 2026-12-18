@@ -90,3 +90,63 @@ export function atlasSpeciesCalyxHref(scope: AtlasSpeciesScope): string | null {
 export function atlasSpeciesDossierHref(scope: AtlasSpeciesScope): string {
   return speciesPageHref(scope.taxon, scope.taxon);
 }
+
+/**
+ * The canonical species a direct Atlas address names, or null.
+ *
+ * Accepts the forms a visitor or another page may use for one species: the
+ * `/atlas/<species>` path segment (`Vanilla%20albida`, `vanilla-albida`,
+ * `Vanilla_albida`) and a `?species=` value in any case or with `_`/`+` for the
+ * space. The result is `Genus epithet` with the genus capitalised and the
+ * epithet lower-case (both are written that way by the code), then held to the
+ * dossier's own bounded-binomial rule. Anything else (an id, one word, three
+ * words, a hybrid sign) is null: no species is guessed.
+ *
+ * Hyphens are read as the space only when the value has no space at all (slug
+ * form), so an epithet such as `nidus-avis` survives the query form.
+ */
+export function canonicalAtlasSpeciesName(raw: string | null | undefined): string | null {
+  let text = String(raw ?? '').replace(/[_+]/g, ' ').trim();
+  if (!text || text.length > 180) return null;
+  if (!/\s/.test(text)) text = text.replace(/-+/g, ' ');
+  const words = text.split(/\s+/);
+  if (words.length !== 2) return null;
+  const [genus, epithet] = words;
+  const candidate = `${genus.charAt(0).toUpperCase()}${genus.slice(1).toLowerCase()} ${epithet.toLowerCase()}`;
+  return resolveSpeciesDossierCanonicalSubject({ acceptedName: candidate })?.taxon ?? null;
+}
+
+/**
+ * Where a direct Atlas address for one species should land, or null when it
+ * already is the canonical address (or names no species).
+ *
+ * `/atlas/<species>` and a non-canonical single `?species=` both go to
+ * `/atlas?species=<Genus epithet>`, the address the Species Dossier writes, so
+ * every way in opens the same species scope. Other query keys are kept. An
+ * explicit `?species=` wins over the path segment. A value with several species
+ * (`a|b`) is a filter, not a scope, and is left alone.
+ */
+export function atlasCanonicalSpeciesLocation(
+  pathSpecies: string | null | undefined,
+  search: string,
+): string | null {
+  const params = new URLSearchParams(search);
+  const queried = params.get('species');
+  if (pathSpecies !== undefined && pathSpecies !== null) {
+    if (queried === null) {
+      const canonical = canonicalAtlasSpeciesName(pathSpecies);
+      if (!canonical) return null;
+      params.set('species', canonical);
+    } else if (!queried.includes('|')) {
+      const canonical = canonicalAtlasSpeciesName(queried);
+      if (canonical) params.set('species', canonical);
+    }
+    return `/atlas?${params.toString()}`;
+  }
+  if (queried === null || queried.includes('|') || params.getAll('species').length !== 1) return null;
+  const canonical = canonicalAtlasSpeciesName(queried);
+  if (!canonical) return null;
+  params.set('species', canonical);
+  const next = params.toString();
+  return next === search.replace(/^\?/, '') ? null : `/atlas?${next}`;
+}
