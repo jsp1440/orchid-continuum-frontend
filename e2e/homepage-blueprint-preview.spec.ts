@@ -10,8 +10,8 @@ async function servePublicOccurrence(page: Page) {
   });
 }
 
-for (const viewport of [{ width: 1366, height: 1024 }, { width: 1024, height: 768 }, { width: 390, height: 844 }]) {
-  test(`homepage blueprint preview selection and Atlas continuity at ${viewport.width}px`, async ({ page }) => {
+for (const viewport of [{ width: 1366, height: 1024 }, { width: 1024, height: 768 }, { width: 820, height: 1180 }, { width: 390, height: 844 }]) {
+  test(`homepage selection and Atlas continuity at ${viewport.width}px`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await page.emulateMedia({ reducedMotion: 'reduce' });
     const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
@@ -32,9 +32,10 @@ for (const viewport of [{ width: 1366, height: 1024 }, { width: 1024, height: 76
       })) } });
     });
     await servePublicOccurrence(page);
-    await page.goto('/homepage-recovery-preview');
+    await page.goto('/');
     await expect(page.getByRole('heading', { level: 1 })).toContainText('Discover the hidden relationships');
     if (viewport.width < 1280) await expect(page.getByRole('button', { name: 'Toggle navigation' })).toBeVisible();
+    await expect(page.locator('.recovery-preview-label')).toHaveCount(0);
     const exhibit = page.locator('#featured-genus');
     await expect(exhibit.locator('.recovery-species-grid button')).toHaveCount(9);
     const tile = exhibit.locator('.recovery-species-grid').getByRole('link', { name: /^Open dossier for .* bella$/ });
@@ -75,7 +76,7 @@ test('offers a truthful fallback when WebGL is unavailable', async ({ page }) =>
       return contextId.includes('webgl') ? null : Reflect.apply(original, this, [contextId, ...args]);
     } });
   });
-  await page.goto('/homepage-recovery-preview');
+  await page.goto('/');
   const atlas = page.locator('#living-atlas');
   await atlas.scrollIntoViewIfNeeded();
   await expect(atlas.getByRole('status').filter({ hasText: 'This device could not display the globe' })).toBeVisible();
@@ -95,7 +96,7 @@ test('the tablet can leave the 2D map while its zoom is settling', async ({ page
       id: 1, genus, species: 'alba', location: { cell_lat: 5.5, cell_lng: 19.5, cell_deg: 1 },
     }] } });
   });
-  await page.goto('/homepage-recovery-preview');
+  await page.goto('/');
   const atlas = page.locator('#living-atlas');
   await atlas.getByRole('button', { name: '2D map' }).click();
   const map = atlas.locator('.leaflet-container');
@@ -116,4 +117,14 @@ test('the tablet can leave the 2D map while its zoom is settling', async ({ page
   await page.waitForTimeout(350);
   expect(errors).toEqual([]);
   await expect(page.locator('html')).toHaveCSS('scroll-behavior', 'auto');
+});
+
+test('preserves the original preview as a separate shareable URL', async ({ page }) => {
+  await page.route('**/*', route =>
+    ['127.0.0.1', 'localhost'].includes(new URL(route.request().url()).hostname) ? route.continue() : route.abort(),
+  );
+  await page.goto('/homepage-recovery-preview#featured-genus');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Discover the hidden relationships');
+  await expect(page.locator('.recovery-preview-label')).toBeVisible();
+  await expect(page.locator('#featured-heading')).toBeInViewport();
 });
