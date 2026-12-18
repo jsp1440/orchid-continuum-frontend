@@ -5,6 +5,7 @@ import { DailyGenusProvider } from '@/lib/dailyGenusContext';
 import Navbar from './orchid/Navbar';
 import HomeContinuumIntro from './orchid/HomeContinuumIntro';
 import HeroOrchid from './orchid/HeroOrchid';
+import DailyGenusFeature from './orchid/DailyGenusFeature';
 import FeaturedGenusExperience from '@/features/homepage-recovery/FeaturedGenusExperience';
 import '@/features/homepage-recovery/recovery.css';
 import CapabilityGrid from './orchid/CapabilityGrid';
@@ -82,6 +83,7 @@ const AppLayout: React.FC = () => {
                 <FeaturedGenusExperience />
               </div>
             </SafeSection>
+            <SafeSection name="Genus of the Day"><DailyGenusFeature /></SafeSection>
             <SafeSection name="Species evidence"><HomeSpeciesExhibit /></SafeSection>
           </div>
 
