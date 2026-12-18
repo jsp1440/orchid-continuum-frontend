@@ -13,6 +13,7 @@ test('visitors can open the gallery in place and follow the existing footer deep
   await expect(page.locator('#featured-heading')).toHaveText(name);
   await expect(page.locator('#featured-heading')).toBeInViewport();
 
+  await page.goto('/homepage-recovery-preview');
   await page.getByRole('contentinfo').getByRole('button', { name: 'Featured Genus' }).click();
   await expect(page).toHaveURL(/\/#species-in-focus$/);
   await expect(genus).toBeInViewport();
