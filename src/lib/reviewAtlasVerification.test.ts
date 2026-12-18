@@ -45,6 +45,7 @@ describe('review Atlas live checker (mocked fetch)', () => {
     expect(report.direct_links.map((r: { path: string }) => r.path)).toEqual([
       '/atlas',
       '/atlas?species=Vanilla%20albida',
+      '/atlas/Vanilla%20albida',
       '/species/Vanilla%20albida',
     ]);
     expect(report.sourced_record).toMatchObject({

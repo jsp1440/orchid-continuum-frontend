@@ -10,7 +10,7 @@
  * coordinate other than the server's generalised cell size. It checks, and
  * reports each part separately:
  *
- * 1. Direct links: /atlas, /atlas?species=…, /species/… each return the app's
+ * 1. Direct links: /atlas, /atlas?species=…, /atlas/<species>, /species/… each return the app's
  *    HTML shell with HTTP 200 (the review site's SPA fallback rule).
  * 2. General feed: <review>/calyx-atlas-public/occurrences?genus=Vanilla
  *    returns JSON from Calyx, not the HTML shell (an HTML answer means the
@@ -71,7 +71,12 @@ export async function verifyReviewAtlas({
   const report = { schema: 'oc.review-atlas-verification.v1', base_url: origin, read_path: readPath, checked_at: new Date().toISOString() };
 
   // 1. Direct links.
-  const routes = ['/atlas', `/atlas?species=${encodeURIComponent(species)}`, `/species/${encodeURIComponent(species)}`];
+  const routes = [
+    '/atlas',
+    `/atlas?species=${encodeURIComponent(species)}`,
+    `/atlas/${encodeURIComponent(species)}`,
+    `/species/${encodeURIComponent(species)}`,
+  ];
   report.direct_links = [];
   for (const path of routes) {
     try {
