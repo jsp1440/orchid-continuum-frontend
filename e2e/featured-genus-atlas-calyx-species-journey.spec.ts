@@ -126,7 +126,9 @@ test.describe(`ipad ${IPAD.width}x${IPAD.height}`, () => {
     let genus = '';
     const dossierReads: string[] = [];
     await serveFixtures(page, () => genus, dossierReads);
-    await page.goto('/homepage-recovery-preview#featured-genus');
+    await page.goto('/');
+    await page.getByRole('link', { name: /Begin with a living genus/ }).click();
+    await expect(page).toHaveURL(/\/#featured-genus$/);
 
     // 1. Featured Genus: follow the tile whose name the dossier lists as a synonym.
     const exhibit = page.locator('#featured-genus');
