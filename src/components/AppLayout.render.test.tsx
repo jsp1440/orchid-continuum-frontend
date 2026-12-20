@@ -15,6 +15,7 @@
  * homepage's own component surfaces as a failure here rather than in a browser.
  */
 
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
@@ -39,8 +40,27 @@ const { default: AppLayout } = await import("@/components/AppLayout");
 
 let container: HTMLDivElement;
 let root: Root;
+let queryClient: QueryClient;
+
+function homepage() {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={["/"]}>
+        <AppLayout />
+      </MemoryRouter>
+    </QueryClientProvider>
+  );
+}
+
+class ObserverStub {
+  observe() {}
+  disconnect() {}
+  unobserve() {}
+}
 
 beforeEach(() => {
+  vi.stubGlobal("IntersectionObserver", ObserverStub);
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -48,6 +68,7 @@ beforeEach(() => {
 
 afterEach(() => {
   act(() => root.unmount());
+  queryClient.clear();
   container.remove();
   vi.clearAllMocks();
 });
@@ -56,22 +77,14 @@ describe("AppLayout renders the public homepage", () => {
   it("mounts without throwing", () => {
     expect(() =>
       act(() => {
-        root.render(
-          <MemoryRouter initialEntries={["/"]}>
-            <AppLayout />
-          </MemoryRouter>,
-        );
+        root.render(homepage());
       }),
     ).not.toThrow();
   });
 
   it("produces real homepage content rather than an empty tree", () => {
     act(() => {
-      root.render(
-        <MemoryRouter initialEntries={["/"]}>
-          <AppLayout />
-        </MemoryRouter>,
-      );
+      root.render(homepage());
     });
     expect(container.querySelector("main")).not.toBeNull();
     expect(container.textContent?.length ?? 0).toBeGreaterThan(200);
@@ -79,33 +92,28 @@ describe("AppLayout renders the public homepage", () => {
 
   it("does not fall through to the root error boundary", () => {
     act(() => {
-      root.render(
-        <MemoryRouter initialEntries={["/"]}>
-          <AppLayout />
-        </MemoryRouter>,
-      );
+      root.render(homepage());
     });
     expect(container.textContent).not.toContain("Something went wrong");
     expect(container.textContent).not.toContain("The page encountered an unexpected error");
   });
 
-  it("explains the Orchid Continuum first, above the featured orchid", () => {
+  it("opens on the recovered design and keeps the public graph and app links", () => {
     act(() => {
-      root.render(
-        <MemoryRouter initialEntries={["/"]}>
-          <AppLayout />
-        </MemoryRouter>,
-      );
+      root.render(homepage());
     });
     const intro = container.querySelector("#what-is-the-continuum");
     expect(intro).not.toBeNull();
-    expect(intro?.querySelector("h1")?.textContent).toContain("Connecting the world's orchid knowledge");
+    expect(intro?.querySelector("h2")?.textContent).toContain("Connecting the world's orchid knowledge");
     expect(intro?.querySelector('a[href="/knowledge-graph"]')?.textContent).toBe("Explore the Graph");
     expect(intro?.querySelector('a[href="/calyx"]')?.textContent).toBe("Meet Calyx");
 
-    // The explainer is the first section in <main>, ahead of the hero photograph.
-    const firstSection = container.querySelector("main section");
-    expect(firstSection?.id).toBe("what-is-the-continuum");
+    const opening = container.querySelector("main h1");
+    expect(opening?.textContent).toContain("Discover the hidden relationships");
+    expect(container.querySelectorAll("main h1")).toHaveLength(1);
+    expect(container.querySelectorAll("#featured-genus")).toHaveLength(1);
+    expect(container.querySelector("#living-atlas")).not.toBeNull();
+    expect(container.querySelector(".recovery-preview-label")).toBeNull();
 
     const links = Array.from(intro!.querySelectorAll("a")).map((a) => a.getAttribute("href"));
     expect(links).toEqual(expect.arrayContaining(["/species", "/atlas", "/calyx", "/lexicon"]));

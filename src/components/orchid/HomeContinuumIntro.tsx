@@ -31,7 +31,7 @@ const HomeContinuumIntro: React.FC = () => (
       </p>
 
       <div className="grid gap-x-6 md:grid-cols-2">
-          <h1
+          <h2
             id="continuum-intro-title"
             className="mt-2 max-w-4xl md:col-start-1 md:row-start-1 leading-[1.08] tracking-[-0.01em] text-[#fffaf0]"
             style={{
@@ -41,7 +41,7 @@ const HomeContinuumIntro: React.FC = () => (
             }}
           >
             Connecting the world's orchid knowledge.
-          </h1>
+          </h2>
         <figure className="relative my-2 grid grid-cols-[.85fr_1.15fr] overflow-hidden rounded-2xl bg-[#0b2426] md:col-start-2 md:row-start-1 md:row-span-3">
           <img className="h-36 w-full object-cover sm:h-56 md:h-80" src="/images/discovery/346870202.webp" alt="Blue-violet flowers of Disa graminifolia" />
           <div className="flex min-w-0 flex-col justify-center px-1 pb-7 pt-1 md:px-3">

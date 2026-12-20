@@ -2,12 +2,13 @@ import React, { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import HomeSpeciesExhibit from '@/components/orchid/HomeSpeciesExhibit';
 import { DailyGenusProvider } from '@/lib/dailyGenusContext';
+import HomepageOpening from '@/features/homepage-recovery/HomepageOpening';
+import FeaturedGenusExperience from '@/features/homepage-recovery/FeaturedGenusExperience';
+import HomepageAtlasExperience from '@/features/homepage-recovery/HomepageAtlasExperience';
+import '@/features/homepage-recovery/recovery.css';
 import Navbar from './orchid/Navbar';
 import HomeContinuumIntro from './orchid/HomeContinuumIntro';
-import HeroOrchid from './orchid/HeroOrchid';
-import DailyGenusFeature from './orchid/DailyGenusFeature';
 import CapabilityGrid from './orchid/CapabilityGrid';
-import HomeAtlasContinuum from './orchid/HomeAtlasContinuum';
 import PublicCalyxGuide from './orchid/PublicCalyxGuide';
 import HomepageStewardshipClose from './orchid/HomepageStewardshipClose';
 import Footer from './orchid/Footer';
@@ -62,29 +63,28 @@ const SafeSection: React.FC<SectionBoundaryProps> = ({ name, children }) => (
 const AppLayout: React.FC = () => {
   const { hash } = useLocation();
   useEffect(() => {
-    if (hash === '#species-in-focus') document.getElementById('species-in-focus')?.scrollIntoView();
+    if (hash === '#species-in-focus' || hash === '#featured-genus') {
+      document.getElementById('featured-genus')?.scrollIntoView();
+    }
   }, [hash]);
 
   return (
-    <div className="min-h-screen bg-[#1a2e1a] antialiased">
-      <div className="pt-16"><ActiveDevelopmentBanner /></div>
+    <div className="homepage-recovery min-h-screen antialiased">
       <Navbar />
 
-      <main>
+      <main id="main-content">
+        <ActiveDevelopmentBanner />
         <DailyGenusProvider>
-          <SafeSection name="Orchid Continuum introduction"><HomeContinuumIntro /></SafeSection>
-          <SafeSection name="Home hero"><HeroOrchid /></SafeSection>
+          <SafeSection name="Orchid Continuum opening"><HomepageOpening /></SafeSection>
 
           <div id="species-in-focus">
-            <SafeSection name="Genus of the Day"><DailyGenusFeature /></SafeSection>
+            <SafeSection name="Featured Genus"><FeaturedGenusExperience /></SafeSection>
             <SafeSection name="Species evidence"><HomeSpeciesExhibit /></SafeSection>
           </div>
 
+          <SafeSection name="Atlas"><HomepageAtlasExperience /></SafeSection>
+          <SafeSection name="Orchid Continuum introduction"><HomeContinuumIntro /></SafeSection>
           <SafeSection name="Explore Orchid Continuum"><CapabilityGrid /></SafeSection>
-
-          <div>
-            <SafeSection name="Atlas"><HomeAtlasContinuum /></SafeSection>
-          </div>
 
           <div id="home-calyx">
             <SafeSection name="Calyx public guide"><PublicCalyxGuide /></SafeSection>
