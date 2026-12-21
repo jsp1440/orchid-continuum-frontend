@@ -70,6 +70,7 @@ export async function verifyReviewAtlas({
   if (!baseUrl) throw new Error('REVIEW_URL is required (the review site origin).');
   const origin = String(baseUrl).replace(/\/+$/, '');
   const expectedRelease = expectedReleaseSha ? String(expectedReleaseSha).trim().toLowerCase() : null;
+  if (!expectedRelease) throw new Error('EXPECTED_RELEASE_SHA is required (the exact candidate commit).');
   const failures = [];
   const report = { schema: 'oc.review-atlas-verification.v1', base_url: origin, read_path: readPath, checked_at: new Date().toISOString() };
 
@@ -130,6 +131,9 @@ export async function verifyReviewAtlas({
   report.general_feed.items = items.length;
   report.general_feed.species_counts = names;
   report.general_feed.requested_species_rows = names[species] ?? 0;
+  if (items.length > 0 && report.general_feed.requested_species_rows === 0) {
+    failures.push(`general feed contains no rows for requested species ${species}`);
+  }
 
   const privacy = [];
   for (const item of items) {
@@ -146,12 +150,12 @@ export async function verifyReviewAtlas({
   failures.push(...privacy);
 
   const sourced = items.filter((item) => !isProtected(item) && sourceUrl(item));
-  const preferred = sourced.find((item) => item.scientific_name === species) ?? sourced[0] ?? null;
+  const preferred = sourced.find((item) => item.scientific_name === species) ?? null;
   report.sourced_records = sourced.length;
   if (!preferred) {
     report.sourced_record = null;
     report.sourced_record_note = items.length
-      ? `No ${genus} record in the reachable general feed carries an openable GBIF or iNaturalist source id.`
+      ? `No ${species} record in the reachable general feed carries an openable GBIF or iNaturalist source id.`
       : `The general feed returned no ${genus} records.`;
     failures.push(report.sourced_record_note);
   } else {
@@ -234,4 +238,3 @@ async function main() {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
-
