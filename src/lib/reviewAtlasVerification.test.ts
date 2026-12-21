@@ -95,7 +95,7 @@ describe('review Atlas live checker (mocked fetch)', () => {
     );
   });
 
-  it('says plainly when no record carries an openable source, instead of substituting one', async () => {
+  it('fails plainly when no record carries an openable source, instead of substituting one', async () => {
     const { fetchImpl } = mockFetch({ feed: () => json({ items: [row({ source_record_id: null, id: 'x:1' })] }) });
     const report = await verifyReviewAtlas({ baseUrl: 'https://review.test', fetchImpl });
     expect(report.sourced_record).toBeNull();
