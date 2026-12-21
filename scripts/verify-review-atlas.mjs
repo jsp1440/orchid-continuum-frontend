@@ -140,6 +140,7 @@ export async function verifyReviewAtlas({
     report.sourced_record_note = items.length
       ? `No ${genus} record in the reachable general feed carries an openable GBIF or iNaturalist source id.`
       : `The general feed returned no ${genus} records.`;
+    failures.push(report.sourced_record_note);
   } else {
     const src = sourceUrl(preferred);
     report.sourced_record = {
@@ -151,11 +152,28 @@ export async function verifyReviewAtlas({
       source_url: src.url,
       cell_deg: preferred.location?.cell_deg ?? null,
     };
+    try {
+      const sourceResponse = await fetchImpl(src.url, {
+        redirect: 'follow',
+        credentials: 'omit',
+        headers: { Accept: 'text/html, application/xhtml+xml;q=0.9' },
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      report.sourced_record.source_page_status = sourceResponse.status;
+      report.sourced_record.source_opens = sourceResponse.ok;
+      if (!sourceResponse.ok) {
+        failures.push(`sourced record did not open: HTTP ${sourceResponse.status} ${src.url}`);
+      }
+    } catch (error) {
+      report.sourced_record.source_page_error = String(error?.message || error);
+      report.sourced_record.source_opens = false;
+      failures.push(`sourced record did not open: ${report.sourced_record.source_page_error}`);
+    }
     if (checkSourceApi && src.api) {
       try {
         const r = await fetchImpl(src.api, { credentials: 'omit', signal: AbortSignal.timeout(timeoutMs) });
         report.sourced_record.source_api_status = r.status;
-        report.sourced_record.source_opens = r.status === 200;
+        report.sourced_record.source_api_knows_record = r.status === 200;
       } catch (error) {
         report.sourced_record.source_api_error = String(error?.message || error);
       }
