@@ -132,8 +132,19 @@ describe('review Atlas live checker (mocked fetch)', () => {
     expect(report.passed).toBe(false);
     expect(report.sourced_record).toMatchObject({ source_page_status: 404, source_opens: false });
     expect(report.failures).toContain(
-      'sourced record did not open: HTTP 404 https://www.gbif.org/occurrence/111',
+      'sourced record did not open as the cited HTML record: HTTP 404 text/plain https://www.gbif.org/occurrence/111',
     );
+  });
+
+  it('rejects a soft-200 source response that is not the cited HTML record', async () => {
+    const { fetchImpl } = mockFetch({ source: () => json({ page: 'generic' }) });
+    const report = await verify({ baseUrl: 'https://review.test', fetchImpl });
+    expect(report.passed).toBe(false);
+    expect(report.sourced_record).toMatchObject({
+      source_page_status: 200,
+      source_page_content_type: 'application/json',
+      source_opens: false,
+    });
   });
 
   it('flags a protected record that carries a source id, locality text, or a cell finer than 0.1°', async () => {
