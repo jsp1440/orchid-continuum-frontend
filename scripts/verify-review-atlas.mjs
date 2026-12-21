@@ -27,6 +27,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 
 export const DEFAULT_READ_PATH = '/calyx-atlas-public';
+const RELEASE_SHA_PATTERN = /name=["']ocu-release-sha["']\s+content=["']([^"']+)/i;
 const FORBIDDEN_KEYS = ['locality', 'lat', 'lng', 'latitude', 'longitude', 'decimalLatitude', 'decimalLongitude', 'coordinate_uncertainty_m'];
 const PUBLIC_FLOOR_DEG = 0.1;
 
@@ -61,17 +62,21 @@ export async function verifyReviewAtlas({
   readPath = DEFAULT_READ_PATH,
   genus = 'Vanilla',
   species = 'Vanilla albida',
+  expectedReleaseSha = null,
   checkSourceApi = true,
   fetchImpl = globalThis.fetch,
   timeoutMs = 20_000,
 } = {}) {
   if (!baseUrl) throw new Error('REVIEW_URL is required (the review site origin).');
   const origin = String(baseUrl).replace(/\/+$/, '');
+  const expectedRelease = expectedReleaseSha ? String(expectedReleaseSha).trim().toLowerCase() : null;
   const failures = [];
   const report = { schema: 'oc.review-atlas-verification.v1', base_url: origin, read_path: readPath, checked_at: new Date().toISOString() };
 
   // 1. Direct links.
   const routes = [
+    '/',
+    '/homepage-recovery-preview',
     '/atlas',
     `/atlas?species=${encodeURIComponent(species)}`,
     `/atlas/${encodeURIComponent(species)}`,
@@ -82,12 +87,20 @@ export async function verifyReviewAtlas({
     try {
       const r = await read(fetchImpl, `${origin}${path}`, timeoutMs);
       const ok = r.status === 200 && r.contentType.toLowerCase().includes('text/html') && /<html\b/i.test(r.text);
-      report.direct_links.push({ path, status: r.status, html_shell: ok });
+      const releaseSha = r.text.match(RELEASE_SHA_PATTERN)?.[1]?.toLowerCase() ?? null;
+      report.direct_links.push({ path, status: r.status, html_shell: ok, release_sha: releaseSha });
       if (!ok) failures.push(`direct link ${path}: expected the HTML app shell with HTTP 200, got ${r.status} ${r.contentType || 'no content type'}`);
+      if (expectedRelease && releaseSha !== expectedRelease) {
+        failures.push(`direct link ${path}: expected release ${expectedRelease}, got ${releaseSha || 'no ocu-release-sha meta tag'}`);
+      }
     } catch (error) {
       report.direct_links.push({ path, error: String(error?.message || error) });
       failures.push(`direct link ${path}: request failed (${String(error?.message || error)})`);
     }
+  }
+  report.release_shas = [...new Set(report.direct_links.map((link) => link.release_sha).filter(Boolean))];
+  if (report.release_shas.length > 1) {
+    failures.push(`deployed release identity diverged across direct links: ${report.release_shas.join(', ')}`);
   }
 
   // 2-4. General feed.
@@ -212,6 +225,7 @@ async function main() {
   const report = await verifyReviewAtlas({
     baseUrl: process.env.REVIEW_URL,
     readPath: process.env.REVIEW_ATLAS_READ_PATH || DEFAULT_READ_PATH,
+    expectedReleaseSha: process.env.EXPECTED_RELEASE_SHA || null,
   });
   await mkdir('artifacts', { recursive: true });
   await writeFile('artifacts/review-atlas-verification.json', JSON.stringify(report, null, 2));
@@ -220,3 +234,4 @@ async function main() {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
+
