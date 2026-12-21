@@ -3,7 +3,8 @@
 import { describe, expect, it } from 'vitest';
 import { verifyReviewAtlas } from '../../scripts/verify-review-atlas.mjs';
 
-const SHELL = '<!doctype html><html><head></head><body><div id="root"></div></body></html>';
+const RELEASE_SHA = '953fa3eeff6b2ac8d0b6c9c6e9600c86bfbd7bfe';
+const SHELL = `<!doctype html><html><head><meta name="ocu-release-sha" content="${RELEASE_SHA}"></head><body><div id="root"></div></body></html>`;
 const html = () => new Response(SHELL, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } });
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -42,15 +43,18 @@ function mockFetch(handlers: { feed?: () => Response; curated?: () => Response; 
 describe('review Atlas live checker (mocked fetch)', () => {
   it('passes with direct links, a JSON general feed and a sourced Vanilla record, and reports the curated 503 on its own', async () => {
     const { fetchImpl, calls } = mockFetch({});
-    const report = await verifyReviewAtlas({ baseUrl: 'https://review.test/', fetchImpl });
+    const report = await verifyReviewAtlas({ baseUrl: 'https://review.test/', fetchImpl, expectedReleaseSha: RELEASE_SHA });
 
     expect(report.passed).toBe(true);
     expect(report.direct_links.map((r: { path: string }) => r.path)).toEqual([
+      '/',
+      '/homepage-recovery-preview',
       '/atlas',
       '/atlas?species=Vanilla%20albida',
       '/atlas/Vanilla%20albida',
       '/species/Vanilla%20albida',
     ]);
+    expect(report.release_shas).toEqual([RELEASE_SHA]);
     expect(report.sourced_record).toMatchObject({
       source_record_id: '111',
       source_url: 'https://www.gbif.org/occurrence/111',
@@ -78,7 +82,20 @@ describe('review Atlas live checker (mocked fetch)', () => {
     expect(report.failures.some((f: string) => f.startsWith('direct link /atlas'))).toBe(true);
   });
 
-  it('fails plainly when no record carries an openable source, instead of substituting one', async () => {
+  it('fails when the live shell does not identify the expected release', async () => {
+    const { fetchImpl } = mockFetch({});
+    const report = await verifyReviewAtlas({
+      baseUrl: 'https://review.test',
+      fetchImpl,
+      expectedReleaseSha: 'deadbeef',
+    });
+    expect(report.passed).toBe(false);
+    expect(report.failures).toContain(
+      `direct link /: expected release deadbeef, got ${RELEASE_SHA}`,
+    );
+  });
+
+  it('says plainly when no record carries an openable source, instead of substituting one', async () => {
     const { fetchImpl } = mockFetch({ feed: () => json({ items: [row({ source_record_id: null, id: 'x:1' })] }) });
     const report = await verifyReviewAtlas({ baseUrl: 'https://review.test', fetchImpl });
     expect(report.sourced_record).toBeNull();
@@ -125,3 +142,4 @@ describe('review Atlas live checker (mocked fetch)', () => {
     expect(report.curated_feed).toMatchObject({ state: 'ok', status: 200, items: 2 });
   });
 });
+
