@@ -4,7 +4,7 @@
  * Run it from a network that can reach the review site, after the review-only
  * settings are in place (see .env.example, VITE_ATLAS_PUBLIC_READ_BASE_URL):
  *
- *   REVIEW_URL=https://<review host> npm run verify:review-atlas
+ *   EXPECTED_RELEASE_SHA=<candidate SHA> REVIEW_URL=https://<review host> npm run verify:review-atlas
  *
  * It only reads, sends no cookies or Authorization header, and prints no
  * coordinate other than the server's generalised cell size. It checks, and
