@@ -97,6 +97,22 @@ export const SourceCitation: React.FC<{
   );
 };
 
+/**
+ * How many records a dataset contributed, as plain text. A count is not a
+ * record id, so it never becomes a link to one source record.
+ */
+export const DatasetRecordCount: React.FC<{ dataset: string; count: number }> = ({ dataset, count }) => (
+  <span
+    data-testid="dataset-record-count"
+    className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border border-[#c9a24a]/30 bg-[#c9a24a]/[0.06] font-mono text-[9px] tracking-[0.20em] uppercase text-[#c9a24a]/90 max-w-full"
+  >
+    <Database className="h-3 w-3" />
+    <span className="truncate">
+      {dataset} · {count.toLocaleString()} {count === 1 ? 'record' : 'records'}
+    </span>
+  </span>
+);
+
 // ---------------------------------------------------------------------------
 // Conservation chip
 // ---------------------------------------------------------------------------

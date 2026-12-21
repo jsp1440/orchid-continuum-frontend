@@ -1,0 +1,201 @@
+// @vitest-environment jsdom
+/**
+ * Review preview (#949, PR #1034): a direct link to the Atlas
+ * (/atlas?species=Vanilla+albida, opened cold, not reached from another page)
+ * while the curated feed is down and the general feed is up.
+ *
+ * Live on the review site (Dec 17) the general feed returned Vanilla rows and
+ * /atlas/public/curated-occurrences answered ATLAS_SOURCE_NOT_CONFIGURED: Calyx
+ * has no Supabase species-table settings for the curated source. The two feeds
+ * are separate sources. This checks that the curated failure neither blocks
+ * nor empties the general feed, that it is recorded with its code, and that a
+ * record card still opens that record's own source.
+ *
+ * FIXTURES ONLY. Bodies are the backend contract fixture renamed to Vanilla
+ * albida, with the curated exchange replaced by the 503 Calyx sends. It does
+ * not show that the review site serves any live record.
+ *
+ * The harness below is copied from atlasReviewPreview.vanillaAlbidaJourney.test.tsx.
+ */
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import journeyFixture from '@/test/fixtures/species-journey/phalaenopsis-amabilis.json';
+
+const SPECIES = 'Vanilla albida';
+const GENUS = 'Vanilla';
+const REVIEW_PATH = '/calyx-atlas-public';
+const CALYX_ORIGIN = 'https://orchid-calyx-backend.onrender.com';
+const REVIEW_ORIGIN = 'https://review.test';
+
+type Exchange = { method: string; path: string; query: Record<string, string>; status: number; body: unknown };
+
+// Same contract bodies, renamed to the species under review.
+const EXCHANGES: Exchange[] = (
+  JSON.parse(
+    JSON.stringify((journeyFixture as { exchanges: Exchange[] }).exchanges)
+      .replaceAll('Phalaenopsis amabilis', SPECIES)
+      .replaceAll('Phalaenopsis', GENUS)
+      .replaceAll('amabilis', 'albida'),
+  ) as Exchange[]
+);
+const occurrencesExchange = EXCHANGES.find((e) => e.path === '/atlas/public/occurrences')!;
+const occurrencesBody = occurrencesExchange.body as { items: Array<Record<string, unknown>>; total?: number; returned?: number };
+const albidaItems = occurrencesBody.items.filter((i) => i.scientific_name === SPECIES);
+// A second species of the same genus on the same page: it must not be drawn.
+occurrencesBody.items.push({
+  ...albidaItems[0],
+  id: '599',
+  scientific_name: 'Vanilla planifolia',
+  species: 'planifolia',
+  taxonomy_id: '777',
+  source_record_id: '8999',
+});
+// The curated feed is down exactly as Calyx reports it.
+const curatedExchange = EXCHANGES.find((e) => e.path === '/atlas/public/curated-occurrences')!;
+curatedExchange.status = 503;
+curatedExchange.body = {
+  detail: {
+    code: 'ATLAS_SOURCE_NOT_CONFIGURED',
+    message: 'The Atlas occurrence source is not reachable. Nothing was invented in its place.',
+  },
+};
+if (typeof occurrencesBody.total === 'number') occurrencesBody.total += 1;
+if (typeof occurrencesBody.returned === 'number') occurrencesBody.returned += 1;
+
+vi.stubEnv('VITE_ATLAS_PUBLIC_READ_BASE_URL', REVIEW_PATH);
+
+vi.mock('@/hooks/usePrefersReducedMotion', () => ({ usePrefersReducedMotion: () => true }));
+vi.mock('@/contexts/AuthContext', async () => {
+  const actual = await vi.importActual<typeof import('@/contexts/AuthContext')>('@/contexts/AuthContext');
+  return { ...actual, useAuth: () => ({ user: null, session: null, loading: false }) };
+});
+vi.mock('@/lib/supabase', () => {
+  const empty = { data: [], error: null };
+  const chain: Record<string, unknown> = {};
+  for (const method of ['select', 'order', 'range', 'eq', 'in', 'ilike', 'limit', 'not', 'or', 'neq', 'gt', 'lt', 'is']) {
+    chain[method] = () => chain;
+  }
+  chain.then = (resolve: (value: typeof empty) => unknown) => Promise.resolve(empty).then(resolve);
+  const supabase = { from: () => chain, auth: { getSession: async () => ({ data: { session: null } }) } };
+  return { supabase, default: supabase, SUPABASE_URL: 'https://supabase.test', SUPABASE_ANON_KEY: 'test', SUPABASE_IS_DEFAULT_PROJECT: false };
+});
+vi.mock('@/components/orchid/Navbar', () => ({ default: () => null }));
+vi.mock('@/components/orchid/Footer', () => ({ default: () => null }));
+vi.mock('@/components/atlas/AtlasDebugPanel', () => ({ default: () => null }));
+vi.mock('@/components/atlas/GrandTour', () => ({ default: () => null }));
+vi.mock('@/components/orchid/PublicTraversalExplorer', () => ({ default: () => null }));
+vi.mock('@/features/species-gallery/SpeciesPhotoGallery', () => ({ default: () => null }));
+vi.mock('@/components/atlas/LiveAtlasMap', () => ({
+  default: ({ points }: { points: Array<{ id: string; lat: number; lng: number; canonicalName: string; locality?: string }> }) => (
+    <ul data-testid="atlas-map-points">
+      {points.map((p) => (
+        <li key={p.id} data-lat={p.lat} data-lng={p.lng} data-name={p.canonicalName} data-locality={p.locality ?? ''} />
+      ))}
+    </ul>
+  ),
+}));
+
+type Seen = { href: string; credentials?: RequestCredentials; authorization: string | null };
+const seen: Seen[] = [];
+
+function respond(input: RequestInfo | URL, init?: RequestInit): Response {
+  const raw = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+  const url = new URL(raw, REVIEW_ORIGIN);
+  const method = (init?.method ?? 'GET').toUpperCase();
+  seen.push({ href: url.href, credentials: init?.credentials, authorization: new Headers(init?.headers).get('Authorization') });
+  // The review host's rewrite: /calyx-atlas-public/* -> Calyx /atlas/public/*.
+  const pathname = url.origin === REVIEW_ORIGIN && url.pathname.startsWith(`${REVIEW_PATH}/`)
+    ? `/atlas/public/${url.pathname.slice(REVIEW_PATH.length + 1)}`
+    : url.origin === REVIEW_ORIGIN ? '/__not-rewritten__' : url.pathname;
+  const exchange = EXCHANGES.find((candidate) => {
+    if (candidate.method !== method) return false;
+    if (decodeURIComponent(pathname) !== decodeURIComponent(candidate.path)) return false;
+    return Object.entries(candidate.query).every(([key, value]) => url.searchParams.get(key) === value) &&
+      [...url.searchParams.keys()].every((key) => key in candidate.query);
+  });
+  if (!exchange) {
+    return new Response(JSON.stringify({ detail: 'Not part of the fixture.' }), { status: 404, headers: { 'Content-Type': 'application/json' } });
+  }
+  return new Response(JSON.stringify(exchange.body), { status: exchange.status, headers: { 'Content-Type': 'application/json' } });
+}
+
+const { default: Atlas } = await import('@/pages/Atlas');
+const { AtlasFilterProvider } = await import('@/contexts/AtlasFilterContext');
+const backendConfig = await import('@/lib/backendConfig');
+const { getCuratedAtlasStatus } = await import('@/lib/orchidContinuum');
+
+let currentLocation = { pathname: '', search: '' };
+function LocationProbe() {
+  const location = useLocation();
+  currentLocation = { pathname: location.pathname, search: location.search };
+  return null;
+}
+
+beforeEach(() => {
+  seen.length = 0;
+  sessionStorage.setItem('calyx_owner_session_bearer_v1', 'owner-bearer-must-not-leak');
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => respond(input, init)));
+  vi.stubGlobal('IntersectionObserver', class {
+    constructor(private callback: (entries: { isIntersecting: boolean }[]) => void) {}
+    observe() { this.callback([{ isIntersecting: true }]); }
+    disconnect() {}
+    unobserve() {}
+  });
+  window.scrollTo = vi.fn() as unknown as typeof window.scrollTo;
+  Element.prototype.scrollIntoView = vi.fn();
+});
+
+afterEach(() => {
+  cleanup();
+  sessionStorage.clear();
+  vi.unstubAllGlobals();
+});
+
+describe('review preview: direct Atlas link with the curated feed down', () => {
+  it('draws the general-feed Vanilla albida records and opens a record source; the curated failure is recorded on its own', async () => {
+    expect(backendConfig.ATLAS_PUBLIC_READ_OVERRIDDEN).toBe(true);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={['/atlas?species=Vanilla+albida']}>
+          <AtlasFilterProvider>
+            <LocationProbe />
+            <Routes>
+              <Route path="/atlas" element={<Atlas />} />
+            </Routes>
+          </AtlasFilterProvider>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    const scope = await screen.findByTestId('atlas-species-scope');
+    await waitFor(() => expect(scope.getAttribute('data-scope-state')).toBe('present'));
+    expect(currentLocation.pathname).toBe('/atlas');
+    const drawn = [...screen.getByTestId('atlas-map-points').querySelectorAll('li')];
+    expect(drawn).toHaveLength(albidaItems.length);
+    for (const point of drawn) {
+      expect((point as HTMLElement).dataset.name).toBe(SPECIES);
+      expect((point as HTMLElement).dataset.locality).toBe('');
+    }
+
+    const rows = screen.getAllByRole('button').filter((b) => b.textContent?.includes(SPECIES) && b.closest('li'));
+    fireEvent.click(rows[0]);
+    const close = await screen.findByRole('button', { name: 'Close species card' });
+    const card = close.parentElement as HTMLElement;
+    const link = await waitFor(() => within(card).getByRole('link', { name: /GBIF/i }));
+    expect(albidaItems.map((i) => `https://www.gbif.org/occurrence/${String(i.source_record_id)}`)).toContain(link.getAttribute('href'));
+
+    await waitFor(() => expect(getCuratedAtlasStatus().state).not.toBe('unknown'));
+    expect(getCuratedAtlasStatus()).toEqual({ state: 'unavailable', httpStatus: 503, code: 'ATLAS_SOURCE_NOT_CONFIGURED' });
+    const curatedReads = seen.filter((s) => s.href.includes('curated-occurrences'));
+    expect(curatedReads.length).toBeGreaterThan(0);
+    for (const read of seen.filter((s) => /calyx-atlas-public|\/atlas\/public\//.test(s.href))) {
+      expect(read.href.startsWith(`${REVIEW_ORIGIN}${REVIEW_PATH}/`), read.href).toBe(true);
+      expect(read.credentials).toBe('omit');
+      expect(read.authorization).toBeNull();
+    }
+  }, 30_000);
+});

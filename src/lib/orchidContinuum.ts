@@ -41,8 +41,13 @@
 
 
 import { supabase } from './supabase';
-import { hasThreatAssessment, toPublicAtlasOccurrence } from './atlasLocalitySafety';
-import { ATLAS_PUBLIC_CELLS_URL, ATLAS_PUBLIC_CURATED_URL, ATLAS_PUBLIC_OCCURRENCES_URL } from './backendConfig';
+import { hasThreatAssessment, isAtlasLocationSensitive, toPublicAtlasOccurrence } from './atlasLocalitySafety';
+import {
+  ATLAS_PUBLIC_CELLS_URL,
+  ATLAS_PUBLIC_CURATED_URL,
+  ATLAS_PUBLIC_OCCURRENCES_URL,
+  atlasPublicReadInit,
+} from './backendConfig';
 
 // ---------------------------------------------------------------------------
 // Public record shapes
@@ -317,6 +322,31 @@ let mycorrhizalCachePromise: Promise<MycorrhizalRow[]> | null = null;
 let liveStatus: 'unknown' | 'live' | 'offline' = 'unknown';
 
 // ---------------------------------------------------------------------------
+// Relationship read health
+// ---------------------------------------------------------------------------
+//
+// The pollinator and mycorrhizal aggregates are built from the `species` and
+// `species_mycorrhizal` reads. Both loaders resolve to rows even when the read
+// failed, so an empty aggregate alone cannot tell "no relationship is recorded"
+// from "the records could not be read". These flags keep the two apart; the
+// profile pages read `didRelationshipReadFail()` before saying a relationship
+// is not yet linked.
+let speciesReadFailed = false;
+let mycorrhizalReadFailed = false;
+/** Bumped by resetOrchidContinuumCaches() so a superseded read cannot set a flag. */
+let relationshipReadEpoch = 0;
+
+/**
+ * True when the most recent read behind a relationship aggregate failed, so an
+ * empty (or short) result is NOT evidence that no relationship is recorded.
+ * Pollinators come from the species read; mycorrhizal associations are
+ * `species_mycorrhizal` rows joined to species, so either read failing counts.
+ */
+export function didRelationshipReadFail(kind: 'pollinators' | 'mycorrhiza'): boolean {
+  return kind === 'pollinators' ? speciesReadFailed : speciesReadFailed || mycorrhizalReadFailed;
+}
+
+// ---------------------------------------------------------------------------
 // Atlas occurrence load health
 // ---------------------------------------------------------------------------
 //
@@ -335,6 +365,25 @@ let atlasLoadCapped = false;
 /** True when the atlas occurrence load exhausted its retries with no data. */
 export function didAtlasLoadFail(): boolean {
   return atlasLoadFailed;
+}
+
+/**
+ * The curated feed (`/atlas/public/curated-occurrences`) is a separate source
+ * from the general occurrence feed: Calyx reads it from the species table, the
+ * general feed from its own database. Its failure never blocks or empties the
+ * general feed; it is recorded here, with the server's error code when one was
+ * sent (for example ATLAS_SOURCE_NOT_CONFIGURED, HTTP 503), so a review build
+ * can tell "no curated points" from "curated source not connected".
+ */
+export interface CuratedAtlasStatus {
+  state: 'unknown' | 'ok' | 'unavailable';
+  httpStatus?: number;
+  code?: string;
+}
+let curatedAtlasStatus: CuratedAtlasStatus = { state: 'unknown' };
+
+export function getCuratedAtlasStatus(): CuratedAtlasStatus {
+  return curatedAtlasStatus;
 }
 
 /**
@@ -450,9 +499,9 @@ async function fetchAtlasPageWithRetry(
   for (let attempt = 0; attempt <= ATLAS_PAGE_RETRIES; attempt++) {
     if (signal?.aborted) return null;
     try {
-      const res = await fetch(`${ATLAS_PUBLIC_OCCURRENCES_URL}?offset=${offset}&limit=${pageSize}${genusParam}`, {
+      const res = await fetch(`${ATLAS_PUBLIC_OCCURRENCES_URL}?offset=${offset}&limit=${pageSize}${genusParam}`, atlasPublicReadInit({
         headers: { Accept: 'application/json' }, signal,
-      });
+      }));
       if (res.ok) {
         const body = (await res.json()) as Partial<PublicOccurrencePage>;
         if (body && Array.isArray(body.items)) {
@@ -537,8 +586,19 @@ async function runWithConcurrency(tasks: (() => Promise<void>)[], limit: number)
 async function loadCuratedPublicOccurrences(): Promise<Map<string, SpeciesOccurrence[]>> {
   const out = new Map<string, SpeciesOccurrence[]>();
   try {
-    const res = await fetch(ATLAS_PUBLIC_CURATED_URL, { headers: { Accept: 'application/json' } });
-    if (!res.ok) return out;
+    const res = await fetch(ATLAS_PUBLIC_CURATED_URL, atlasPublicReadInit({ headers: { Accept: 'application/json' } }));
+    if (!res.ok) {
+      let code: string | undefined;
+      try {
+        const detail = ((await res.json()) as { detail?: { code?: unknown } } | null)?.detail;
+        if (typeof detail?.code === 'string' && /^[A-Z0-9_]{1,64}$/.test(detail.code)) code = detail.code;
+      } catch {
+        // No readable error body; the HTTP status is still recorded.
+      }
+      curatedAtlasStatus = { state: 'unavailable', httpStatus: res.status, code };
+      console.warn(`[orchidContinuum] curated occurrence feed unavailable: HTTP ${res.status}${code ? ` ${code}` : ''}`);
+      return out;
+    }
     const body = (await res.json()) as {
       items?: {
         species_id: string;
@@ -565,7 +625,9 @@ async function loadCuratedPublicOccurrences(): Promise<Map<string, SpeciesOccurr
       };
       out.set(item.species_id, list);
     }
+    curatedAtlasStatus = { state: 'ok', httpStatus: res.status };
   } catch (err) {
+    curatedAtlasStatus = { state: 'unavailable' };
     console.warn('[orchidContinuum] curated occurrence fetch threw:', err);
   }
   return out;
@@ -573,6 +635,10 @@ async function loadCuratedPublicOccurrences(): Promise<Map<string, SpeciesOccurr
 
 async function loadSpeciesRows(): Promise<SpeciesRow[]> {
   if (speciesCachePromise) return speciesCachePromise;
+  const epoch = relationshipReadEpoch;
+  const markSpeciesRead = (failed: boolean) => {
+    if (epoch === relationshipReadEpoch) speciesReadFailed = failed;
+  };
   speciesCachePromise = (async () => {
     const PAGE = 1000;
     const all: SpeciesRow[] = [];
@@ -588,6 +654,7 @@ async function loadSpeciesRows(): Promise<SpeciesRow[]> {
         if (error) {
           console.warn('[orchidContinuum] species fetch failed:', error.message);
           liveStatus = 'offline';
+          markSpeciesRead(true);
           return all;
         }
         const batch = (data ?? []) as SpeciesRow[];
@@ -596,6 +663,7 @@ async function loadSpeciesRows(): Promise<SpeciesRow[]> {
         from += PAGE;
       }
       if (all.length > 0) liveStatus = 'live';
+      markSpeciesRead(false);
       const curated = await curatedPromise;
       for (const row of all) {
         const occ = curated.get(row.id);
@@ -605,6 +673,7 @@ async function loadSpeciesRows(): Promise<SpeciesRow[]> {
     } catch (err) {
       console.warn('[orchidContinuum] species fetch threw:', err);
       liveStatus = 'offline';
+      markSpeciesRead(true);
       return all;
     }
   })();
@@ -691,22 +760,33 @@ async function loadAtlasRows(): Promise<AtlasOccurrenceRow[]> {
 
 async function loadMycorrhizalRows(): Promise<MycorrhizalRow[]> {
   if (mycorrhizalCachePromise) return mycorrhizalCachePromise;
-  mycorrhizalCachePromise = (async () => {
+  const epoch = relationshipReadEpoch;
+  const attempt = (async (): Promise<{ rows: MycorrhizalRow[]; failed: boolean }> => {
     try {
       const { data, error } = await supabase
         .from('species_mycorrhizal')
         .select('id, species_id, scientific_name, fungal_taxon, fungal_family, association_type, note, source');
       if (error) {
         console.warn('[orchidContinuum] mycorrhizal fetch failed:', error.message);
-        return [];
+        return { rows: [], failed: true };
       }
-      return (data ?? []) as MycorrhizalRow[];
+      return { rows: (data ?? []) as MycorrhizalRow[], failed: false };
     } catch (err) {
       console.warn('[orchidContinuum] mycorrhizal fetch threw:', err);
-      return [];
+      return { rows: [], failed: true };
     }
   })();
-  return mycorrhizalCachePromise;
+  const settled: Promise<MycorrhizalRow[]> = attempt.then(({ rows, failed }) => {
+    if (epoch === relationshipReadEpoch) {
+      mycorrhizalReadFailed = failed;
+      // A failed read is not an empty table: do not keep it as the cached
+      // answer, so the next consumer retries instead of inheriting "no rows".
+      if (failed && mycorrhizalCachePromise === settled) mycorrhizalCachePromise = null;
+    }
+    return rows;
+  });
+  mycorrhizalCachePromise = settled;
+  return settled;
 }
 
 // ---------------------------------------------------------------------------
@@ -1279,7 +1359,7 @@ export function fetchAtlasCells(options: { resolution: AtlasCellResolution; genu
   if (cached) return cached;
   const promise = (async (): Promise<AtlasCellSummary | null> => {
     try {
-      const res = await fetch(`${ATLAS_PUBLIC_CELLS_URL}?${key}`, { headers: { Accept: 'application/json' } });
+      const res = await fetch(`${ATLAS_PUBLIC_CELLS_URL}?${key}`, atlasPublicReadInit({ headers: { Accept: 'application/json' } }));
       if (!res.ok) {
         console.warn(`[orchidContinuum] atlas cells failed: HTTP ${res.status}`);
         return null;
@@ -1635,9 +1715,13 @@ export function resetOrchidContinuumCaches(): void {
   atlasProgress = { loaded: 0, total: null, done: false };
   mycorrhizalCachePromise = null;
   liveStatus = 'unknown';
+  speciesReadFailed = false;
+  mycorrhizalReadFailed = false;
+  relationshipReadEpoch += 1;
   atlasLoadFailed = false;
   atlasLoadIncomplete = false;
   atlasLoadCapped = false;
+  curatedAtlasStatus = { state: 'unknown' };
   atlasCellCache.clear();
   atlasGenusCache.clear();
 }
@@ -2195,6 +2279,16 @@ export async function fetchOrchidImageLibrary(): Promise<OrchidImageAsset[]> {
   for (const a of atlasRows) {
     if (!a.media_url) continue;
     const linked = a.species_id ? speciesById.get(a.species_id) : undefined;
+    // The occurrence row's own assessment decides, as on the Atlas record card:
+    // a threatened or unresolved record is protected, so its photograph and
+    // source record never reach the public gallery (the server strips them
+    // too; this keeps the rule if a row ever arrives with them).
+    const conservationStatus = a.conservation_status ?? linked?.conservation_status ?? undefined;
+    const iucnCode = a.iucn_code ?? linked?.iucn_code ?? undefined;
+    // Same derivation as the Atlas points: a row without a recognised
+    // assessment or an explicit assessment_resolved=true counts as unresolved.
+    const assessmentResolved = hasThreatAssessment(iucnCode, conservationStatus) || a.assessment_resolved === true;
+    if (isAtlasLocationSensitive({ iucnCode, conservationStatus, assessmentResolved }, 'public')) continue;
     const sci = linked ? buildScientificName(linked) : a.scientific_name;
     out.push({
       id: `atlas:${a.id}`,
@@ -2208,8 +2302,8 @@ export async function fetchOrchidImageLibrary(): Promise<OrchidImageAsset[]> {
       habitat: a.habitat ?? linked?.habitat ?? undefined,
       country: a.country ?? undefined,
       region: a.region ?? undefined,
-      conservationStatus: linked?.conservation_status ?? undefined,
-      iucnCode: linked?.iucn_code ?? undefined,
+      conservationStatus,
+      iucnCode,
       occurrenceId: a.id,
       lat: a.lat,
       lng: a.lng,
