@@ -19,7 +19,6 @@ const row = (over: Record<string, unknown> = {}) => ({
   location: { cell_deg: 0.1, cell_lat: 1.05, cell_lng: 103.85 },
   ...over,
 });
-
 const CURATED_DOWN = json(
   { detail: { code: 'ATLAS_SOURCE_NOT_CONFIGURED', message: 'The Atlas occurrence source is not reachable.' } },
   503,
@@ -40,10 +39,13 @@ function mockFetch(handlers: { feed?: () => Response; curated?: () => Response; 
   return { fetchImpl, calls };
 }
 
+const verify = (options: Parameters<typeof verifyReviewAtlas>[0]) =>
+  verifyReviewAtlas({ expectedReleaseSha: RELEASE_SHA, ...options });
+
 describe('review Atlas live checker (mocked fetch)', () => {
   it('passes with direct links, a JSON general feed and a sourced Vanilla record, and reports the curated 503 on its own', async () => {
     const { fetchImpl, calls } = mockFetch({});
-    const report = await verifyReviewAtlas({ baseUrl: 'https://review.test/', fetchImpl, expectedReleaseSha: RELEASE_SHA });
+    const report = await verify({ baseUrl: 'https://review.test/', fetchImpl });
 
     expect(report.passed).toBe(true);
     expect(report.direct_links.map((r: { path: string }) => r.path)).toEqual([
@@ -70,21 +72,21 @@ describe('review Atlas live checker (mocked fetch)', () => {
 
   it('fails when the Atlas rewrite sits below the SPA fallback and the feed returns the HTML shell', async () => {
     const { fetchImpl } = mockFetch({ feed: html });
-    const report = await verifyReviewAtlas({ baseUrl: 'https://review.test', fetchImpl });
+    const report = await verify({ baseUrl: 'https://review.test', fetchImpl });
     expect(report.passed).toBe(false);
     expect(report.failures.join('\n')).toMatch(/HTML app shell: the Atlas rewrite is missing or below/);
   });
 
   it('fails a direct link that the static host answers with 404', async () => {
     const { fetchImpl } = mockFetch({ route: () => new Response('Not Found', { status: 404, headers: { 'content-type': 'text/plain' } }) });
-    const report = await verifyReviewAtlas({ baseUrl: 'https://review.test', fetchImpl });
+    const report = await verify({ baseUrl: 'https://review.test', fetchImpl });
     expect(report.passed).toBe(false);
     expect(report.failures.some((f: string) => f.startsWith('direct link /atlas'))).toBe(true);
   });
 
   it('fails when the live shell does not identify the expected release', async () => {
     const { fetchImpl } = mockFetch({});
-    const report = await verifyReviewAtlas({
+    const report = await verify({
       baseUrl: 'https://review.test',
       fetchImpl,
       expectedReleaseSha: 'deadbeef',
@@ -95,11 +97,29 @@ describe('review Atlas live checker (mocked fetch)', () => {
     );
   });
 
+  it('requires the exact expected release instead of accepting an unbound shell', async () => {
+    const { fetchImpl } = mockFetch({});
+    await expect(
+      verifyReviewAtlas({ baseUrl: 'https://review.test', fetchImpl }),
+    ).rejects.toThrow(/EXPECTED_RELEASE_SHA is required/);
+  });
+
+  it('does not substitute another genus record for the requested species', async () => {
+    const { fetchImpl } = mockFetch({
+      feed: () => json({ items: [row({ scientific_name: 'Vanilla planifolia' })] }),
+    });
+    const report = await verify({ baseUrl: 'https://review.test', fetchImpl });
+    expect(report.passed).toBe(false);
+    expect(report.general_feed.requested_species_rows).toBe(0);
+    expect(report.sourced_record).toBeNull();
+    expect(report.failures).toContain('general feed contains no rows for requested species Vanilla albida');
+  });
+
   it('fails plainly when no record carries an openable source, instead of substituting one', async () => {
     const { fetchImpl } = mockFetch({ feed: () => json({ items: [row({ source_record_id: null, id: 'x:1' })] }) });
-    const report = await verifyReviewAtlas({ baseUrl: 'https://review.test', fetchImpl });
+    const report = await verify({ baseUrl: 'https://review.test', fetchImpl });
     expect(report.sourced_record).toBeNull();
-    expect(report.sourced_record_note).toMatch(/No Vanilla record in the reachable general feed carries an openable/);
+    expect(report.sourced_record_note).toMatch(/No Vanilla albida record in the reachable general feed carries an openable/);
     expect(report.passed).toBe(false);
     expect(report.failures).toContain(report.sourced_record_note);
   });
@@ -108,7 +128,7 @@ describe('review Atlas live checker (mocked fetch)', () => {
     const { fetchImpl } = mockFetch({
       source: () => new Response('Not Found', { status: 404, headers: { 'content-type': 'text/plain' } }),
     });
-    const report = await verifyReviewAtlas({ baseUrl: 'https://review.test', fetchImpl });
+    const report = await verify({ baseUrl: 'https://review.test', fetchImpl });
     expect(report.passed).toBe(false);
     expect(report.sourced_record).toMatchObject({ source_page_status: 404, source_opens: false });
     expect(report.failures).toContain(
@@ -126,7 +146,7 @@ describe('review Atlas live checker (mocked fetch)', () => {
         ],
       }),
     });
-    const report = await verifyReviewAtlas({ baseUrl: 'https://review.test', fetchImpl });
+    const report = await verify({ baseUrl: 'https://review.test', fetchImpl });
     expect(report.passed).toBe(false);
     expect(report.privacy.problems).toEqual([
       'item p:1: protected record carries a source record id',
@@ -137,9 +157,8 @@ describe('review Atlas live checker (mocked fetch)', () => {
 
   it('reports a working curated feed without letting it change the general result', async () => {
     const { fetchImpl } = mockFetch({ curated: () => json({ items: [{}, {}] }) });
-    const report = await verifyReviewAtlas({ baseUrl: 'https://review.test', fetchImpl });
+    const report = await verify({ baseUrl: 'https://review.test', fetchImpl });
     expect(report.passed).toBe(true);
     expect(report.curated_feed).toMatchObject({ state: 'ok', status: 200, items: 2 });
   });
 });
-
