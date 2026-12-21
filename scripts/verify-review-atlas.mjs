@@ -176,15 +176,26 @@ export async function verifyReviewAtlas({
         headers: { Accept: 'text/html, application/xhtml+xml;q=0.9' },
         signal: AbortSignal.timeout(timeoutMs),
       });
+      const sourceContentType = sourceResponse.headers?.get?.('content-type') ?? '';
+      const sourceFinalUrl = sourceResponse.url || src.url;
+      const expectedSourceUrl = new URL(src.url);
+      const resolvedSourceUrl = new URL(sourceFinalUrl);
+      const normalPath = (value) => value.replace(/\/+$/, '');
+      const matchesCitation = sourceResponse.ok
+        && sourceContentType.toLowerCase().includes('text/html')
+        && resolvedSourceUrl.origin === expectedSourceUrl.origin
+        && normalPath(resolvedSourceUrl.pathname) === normalPath(expectedSourceUrl.pathname);
       report.sourced_record.source_page_status = sourceResponse.status;
-      report.sourced_record.source_opens = sourceResponse.ok;
-      if (!sourceResponse.ok) {
-        failures.push(`sourced record did not open: HTTP ${sourceResponse.status} ${src.url}`);
+      report.sourced_record.source_page_content_type = sourceContentType;
+      report.sourced_record.source_page_final_url = sourceFinalUrl;
+      report.sourced_record.source_opens = matchesCitation;
+      if (!matchesCitation) {
+        failures.push(`sourced record did not open as the cited HTML record: HTTP ${sourceResponse.status} ${sourceContentType || 'no content type'} ${sourceFinalUrl}`);
       }
     } catch (error) {
       report.sourced_record.source_page_error = String(error?.message || error);
       report.sourced_record.source_opens = false;
-      failures.push(`sourced record did not open: ${report.sourced_record.source_page_error}`);
+      failures.push(`sourced record did not open as the cited HTML record: ${report.sourced_record.source_page_error}`);
     }
     if (checkSourceApi && src.api) {
       try {
