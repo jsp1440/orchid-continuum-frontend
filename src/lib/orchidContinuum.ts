@@ -92,6 +92,12 @@ export interface AtlasOccurrencePoint {
   genus: string;
   species: string;
   canonicalName: string;
+  /**
+   * The source calls this record a hybrid ("Vanilla × tahitensis") but files it under the bare
+   * epithet, so `canonicalName` reads like a species. A species filter leaves it out. The name
+   * itself is not changed, because the threatened-species protection is looked up by it.
+   */
+  hybridUnderSpeciesName?: boolean;
   country: string;
   countries: string[];
   region?: string;
@@ -982,6 +988,9 @@ function curatedOccurrenceToPoint(
   };
 }
 
+/** A hybrid sign, "x" or "nothosp." after the genus: `Vanilla × tahitensis`, `Vanilla planifolia × V. pompona`. */
+const HYBRID_SCIENTIFIC_NAME = /^\S+(?=\s).*?(?:×|\sx\s|\snothosp\.)/i;
+
 /** Map an atlas_occurrences row to an atlas point, enriching with curated species + mycorrhizal data. */
 function atlasRowToPoint(
   row: AtlasOccurrenceRow,
@@ -997,9 +1006,7 @@ function atlasRowToPoint(
   const genus =
     row.genus ?? linkedSpecies?.genus ?? row.scientific_name.split(' ')[0] ?? 'Unknown';
   const species = row.species ?? linkedSpecies?.epithet ?? '';
-  // "Vanilla × tahitensis" filed with the bare epithet is a hybrid, not the species "Vanilla tahitensis".
-  const hybrid = /^\S+\s+(?:×|x\s)/.test(row.scientific_name) && !/^(?:×|x\s)/.test(species) ? '× ' : '';
-  const canonical = species ? `${genus} ${hybrid}${species}` : row.scientific_name;
+  const canonical = species ? `${genus} ${species}` : row.scientific_name;
   const speciesId = row.species_id ?? linkedSpecies?.id;
   const mycorrhizal =
     lookupMyco(mycoIdx, speciesId, canonical) ??
@@ -1017,6 +1024,7 @@ function atlasRowToPoint(
     genus,
     species,
     canonicalName: canonical,
+    hybridUnderSpeciesName: HYBRID_SCIENTIFIC_NAME.test(row.scientific_name) && !HYBRID_SCIENTIFIC_NAME.test(canonical),
     country: row.country ?? linkedSpecies?.region ?? 'Unknown',
     countries:
       row.country ? [row.country] : linkedSpecies?.countries ?? [],
@@ -1784,6 +1792,7 @@ export function applyAtlasFilters(
   return points.filter((p) => {
     if (genera.size && !genera.has(p.genus.toLowerCase())) return false;
     if (!anyIn(p.canonicalName, f.species)) return false;
+    if (f.species?.length && p.hybridUnderSpeciesName) return false;
     if (!anyInArr(p.countries.length ? p.countries : [p.country], f.countries)) return false;
     if (!anyIn(p.region, f.regions)) return false;
     if (!anyIn(p.growthForm, f.growthForms)) return false;

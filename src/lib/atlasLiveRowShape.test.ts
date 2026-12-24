@@ -11,9 +11,26 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('./supabase', () => ({ supabase: { from: () => ({}) } }));
+const curated = vi.hoisted(() => ({ species: [] as unknown[] }));
+vi.mock('./supabase', () => ({
+  supabase: {
+    from: (table: string) => {
+      const query: Record<string, unknown> = {};
+      for (const method of ['select', 'order', 'not', 'limit', 'range', 'eq']) query[method] = () => query;
+      query.then = (resolve: (value: unknown) => unknown) =>
+        Promise.resolve({ data: table === 'species' ? curated.species : [], error: null }).then(resolve);
+      return query;
+    },
+  },
+}));
 
-import { applyAtlasFilters, fetchAtlasGenusSample } from '@/lib/orchidContinuum';
+import {
+  applyAtlasFilters,
+  fetchAtlasGenusPoints,
+  fetchAtlasGenusSample,
+  resetOrchidContinuumCaches,
+} from '@/lib/orchidContinuum';
+import { atlasSensitivityResolution, resolveAtlasLocation } from '@/lib/atlasLocalitySafety';
 
 type Row = { scientific_name: string; genus: string | null; species: string | null };
 const ROWS: Row[] = [
@@ -23,22 +40,32 @@ const ROWS: Row[] = [
   { scientific_name: 'Vanilla × tahitensis J.W.Moore', genus: 'vanilla', species: null },
   { scientific_name: 'Vanilla × tahitensis J.W.Moore', genus: 'vanilla', species: 'tahitensis' },
   { scientific_name: 'Vanilla x tahitensis', genus: 'vanilla', species: 'tahitensis' },
+  { scientific_name: 'Vanilla nothosp. tahitensis', genus: 'vanilla', species: 'tahitensis' },
+  { scientific_name: 'Vanilla planifolia × V. pompona', genus: 'vanilla', species: 'planifolia' },
 ];
 
-async function points(rows: Row[] = ROWS, genus = 'Vanilla') {
+function serve(rows: Row[], cellDeg = 1) {
   vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
     total: null, offset: 0, scanned: rows.length, next_offset: null,
     items: rows.map((row, i) => ({
       id: String(i + 1), accepted_name: null, ...row, assessment_resolved: false,
-      location: { cell_lat: 1.5 + i, cell_lng: 2.5, cell_deg: 1, reason: 'synthetic', notice: 'synthetic' },
+      location: { cell_lat: 1.5 + i, cell_lng: 2.5, cell_deg: cellDeg, reason: 'synthetic', notice: 'synthetic' },
     })),
   }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
+}
+
+async function points(rows: Row[] = ROWS, genus = 'Vanilla') {
+  serve(rows);
   return (await fetchAtlasGenusSample(genus, new AbortController().signal))!.points;
 }
 const found = async (species: string) =>
   applyAtlasFilters(await points(), { species: [species] }).map((p) => p.id);
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  curated.species = [];
+  resetOrchidContinuumCaches();
+  vi.unstubAllGlobals();
+});
 
 describe('species scope on live-shaped rows', () => {
   it('finds a species whose rows carry the genus in lower case', async () => {
@@ -57,8 +84,17 @@ describe('species scope on live-shaped rows', () => {
     expect(await found('Vanilla mexicana')).toEqual(['3']);
     expect(await found('Vanilla albida')).toEqual([]);
     expect(await found('Vanilla tahitensis')).toEqual([]);
-    expect(await found('Vanilla × tahitensis')).toEqual(['5', '6']);
   });
+
+  it.each(['Vanilla tahitensis Moore', 'Vanilla × tahitensis Moore'])(
+    'keeps the threatened-species protection of a curated species for a row named %s', async (scientific_name) => {
+      curated.species = [{ id: 'curated-1', genus: 'Vanilla', epithet: 'tahitensis', scientific_name: 'Vanilla tahitensis', iucn_code: 'CR' }];
+      resetOrchidContinuumCaches();
+      serve([{ scientific_name, genus: 'vanilla', species: 'tahitensis' }], 0.1);
+      const [point] = (await fetchAtlasGenusPoints('Vanilla')).points;
+      expect(atlasSensitivityResolution(point)).toBe('assessed-threatened');
+      expect(resolveAtlasLocation(point, 'public').policy.reason).toBe('iucn-threatened');
+    });
 
   it.each([
     ['×brassocattleya', '×Brassocattleya'],

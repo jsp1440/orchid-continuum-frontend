@@ -57,6 +57,18 @@ describe('SpeciesArrivalEvidence', () => {
     expect(routesRead()).toEqual(['Phalaenopsis amabilis', '102']);
   });
 
+  it.each([
+    ['permission_required', 401, 'calyx-species-evidence-permission'],
+    ['unavailable', 503, 'calyx-species-evidence-unavailable'],
+  ])('says %s when the opened record answers so, never ambiguity, and offers the other record', async (state, status, testId) => {
+    recordOpenedDossier({ taxon_id: '102', accepted_name: 'Phalaenopsis amabilis' });
+    resolveOutcome.mockResolvedValueOnce(ambiguous).mockResolvedValueOnce({ resolution: { state, status } });
+    show();
+    await screen.findByTestId(testId);
+    expect(screen.queryByTestId('calyx-species-evidence-ambiguous')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Choose on the Species Dossier' })).toBeTruthy();
+  });
+
   it('never lets an opened record override a name the resolver settles itself', async () => {
     recordOpenedDossier({ taxon_id: '102', accepted_name: 'Phalaenopsis amabilis' });
     resolveOutcome.mockResolvedValue(resolved('101'));

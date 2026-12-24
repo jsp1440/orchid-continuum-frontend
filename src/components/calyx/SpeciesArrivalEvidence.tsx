@@ -91,6 +91,9 @@ export default function SpeciesArrivalEvidence({ taxon }: { taxon: string }) {
   const visitorsRecord = state?.taxon === taxon ? state.openedRecord : undefined;
   const genus = taxon.split(' ', 1)[0];
   const graphHref = publicKnowledgeGraphHref(genus);
+  // When the visitor's own record cannot be read, the other record of this name can still be chosen.
+  const otherRecord = visitorsRecord
+    ? [{ label: 'Choose on the Species Dossier', to: speciesPageHrefForMedia(taxon, null) }] : [];
   const retry = () => {
     setState(null);
     setAttempt((n) => n + 1);
@@ -165,14 +168,14 @@ export default function SpeciesArrivalEvidence({ taxon }: { taxon: string }) {
             kind="permission_required"
             testId="calyx-species-evidence-permission"
             detail="The evidence service requires permission."
-            actions={[{ label: 'Try again', onClick: retry }]}
+            actions={[{ label: 'Try again', onClick: retry }, ...otherRecord]}
           />
         ) : (
           <JourneyState
             kind="unavailable"
             testId="calyx-species-evidence-unavailable"
             detail="The evidence service could not be read. Nothing is concluded about this species."
-            actions={[{ label: 'Try again', onClick: retry }]}
+            actions={[{ label: 'Try again', onClick: retry }, ...otherRecord]}
           />
         )}
       </div>
