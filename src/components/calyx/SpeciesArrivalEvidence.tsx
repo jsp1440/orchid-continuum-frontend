@@ -30,7 +30,12 @@ function dossierHref(identity: { taxon_id: string; accepted_name: string }): str
 }
 
 export default function SpeciesArrivalEvidence({ taxon }: { taxon: string }) {
-  const [state, setState] = useState<{ taxon: string; resolution: DossierSubjectResolution } | null>(null);
+  const [state, setState] = useState<{
+    taxon: string;
+    resolution: DossierSubjectResolution;
+    /** Set when the visitor's own choice, not the resolver, picked between records of this name. */
+    openedRecord?: string;
+  } | null>(null);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
@@ -39,15 +44,26 @@ export default function SpeciesArrivalEvidence({ taxon }: { taxon: string }) {
       try {
         // A name-addressed read, exactly as the dossier page performs it for
         // `/species/<name>?name=<name>`: the route read is by name, and the
-        // resolver decides when that is not an id. When this visitor already
-        // opened one record of this name, that record is read first; it is
-        // still refused unless it is this exact species.
-        const { resolution } = await resolveDossierForSubjectOutcome(
-          openedDossierRecord(taxon) ?? taxon,
+        // resolver decides when that is not an id.
+        const read = (routeId: string) => resolveDossierForSubjectOutcome(
+          routeId,
           taxon,
           { fetchDossier: fetchSpeciesDossier, resolveSpecies: resolveFederatedSpecies },
           controller.signal,
         );
+        const { resolution } = await read(taxon);
+        // Several records hold this name, and this visitor already opened one of
+        // them: read that one. It must be among the resolver's own candidates and
+        // is still refused unless it is this exact species.
+        const opened = resolution.state === 'ambiguous' ? openedDossierRecord(taxon) : null;
+        if (resolution.state === 'ambiguous' && opened &&
+            resolution.candidates.some((candidate) => dossierRecordNumber(candidate.taxon_id) === opened)) {
+          const chosen = (await read(opened)).resolution;
+          if (chosen.state === 'resolved') {
+            if (!controller.signal.aborted) setState({ taxon, resolution: chosen, openedRecord: opened });
+            return;
+          }
+        }
         if (!controller.signal.aborted) setState({ taxon, resolution });
       } catch {
         if (!controller.signal.aborted) setState({ taxon, resolution: { state: 'unavailable', status: null } });
@@ -58,8 +74,7 @@ export default function SpeciesArrivalEvidence({ taxon }: { taxon: string }) {
 
   const resolution = state?.taxon === taxon ? state.resolution : null;
   // Said on the page, so the visitor sees that their own choice picked the record.
-  const readRecord = resolution?.state === 'resolved' ? dossierRecordNumber(resolution.dossier.identity.taxon_id) : null;
-  const visitorsRecord = readRecord !== null && readRecord === openedDossierRecord(taxon) ? readRecord : null;
+  const visitorsRecord = state?.taxon === taxon ? state.openedRecord : undefined;
   const genus = taxon.split(' ', 1)[0];
   const graphHref = publicKnowledgeGraphHref(genus);
   const retry = () => {

@@ -10,6 +10,7 @@ vi.mock('@/lib/speciesDossier', async (importOriginal) => {
 });
 
 import SpeciesArrivalEvidence from '@/components/calyx/SpeciesArrivalEvidence';
+import { recordOpenedDossier } from '@/lib/openedDossierRecord';
 
 const show = () =>
   render(
@@ -18,8 +19,16 @@ const show = () =>
     </MemoryRouter>,
   );
 
+const candidate = (taxon_id: string) => ({ taxon_id, accepted_name: 'Phalaenopsis amabilis', match_state: 'accepted_name' });
+const ambiguous = { resolution: { state: 'ambiguous', subjectName: 'Phalaenopsis amabilis', candidates: [candidate('101'), candidate('102')] } };
+const resolved = (taxon_id: string) => ({
+  resolution: { state: 'resolved', via: 'route_id', dossier: { identity: { taxon_id, accepted_name: 'Phalaenopsis amabilis' } } },
+});
+const routesRead = () => resolveOutcome.mock.calls.map((call) => call[0]);
+
 afterEach(() => {
   cleanup();
+  window.sessionStorage.clear();
   resolveOutcome.mockReset();
 });
 
@@ -38,6 +47,38 @@ describe('SpeciesArrivalEvidence', () => {
     show();
     await screen.findByTestId('calyx-species-evidence-ambiguous');
     expect(screen.queryByTestId('calyx-species-evidence-dossier-link')).toBeNull();
+  });
+
+  it('uses the record the visitor opened only after the name proves ambiguous, and says so', async () => {
+    recordOpenedDossier({ taxon_id: '102', accepted_name: 'Phalaenopsis amabilis' });
+    resolveOutcome.mockResolvedValueOnce(ambiguous).mockResolvedValueOnce(resolved('102'));
+    show();
+    expect((await screen.findByTestId('calyx-species-evidence-opened-record')).textContent).toContain('canonical taxon 102');
+    expect(routesRead()).toEqual(['Phalaenopsis amabilis', '102']);
+  });
+
+  it('never lets an opened record override a name the resolver settles itself', async () => {
+    recordOpenedDossier({ taxon_id: '102', accepted_name: 'Phalaenopsis amabilis' });
+    resolveOutcome.mockResolvedValue(resolved('101'));
+    show();
+    expect((await screen.findByTestId('calyx-species-evidence-dossier-link')).getAttribute('href')).toMatch(/dossierCandidate=101$/);
+    expect(routesRead()).toEqual(['Phalaenopsis amabilis']);
+    expect(screen.queryByTestId('calyx-species-evidence-opened-record')).toBeNull();
+  });
+
+  it('ignores an opened record the resolver does not list, and one that can no longer be read', async () => {
+    recordOpenedDossier({ taxon_id: '999', accepted_name: 'Phalaenopsis amabilis' });
+    resolveOutcome.mockResolvedValue(ambiguous);
+    show();
+    await screen.findByTestId('calyx-species-evidence-ambiguous');
+    expect(routesRead()).toEqual(['Phalaenopsis amabilis']);
+    cleanup();
+    resolveOutcome.mockReset();
+    recordOpenedDossier({ taxon_id: '102', accepted_name: 'Phalaenopsis amabilis' });
+    resolveOutcome.mockResolvedValue(ambiguous);
+    show();
+    await screen.findByTestId('calyx-species-evidence-ambiguous');
+    expect(routesRead()).toEqual(['Phalaenopsis amabilis', '102']);
   });
 
   it('never reads a failure as absence, and can retry', async () => {
