@@ -867,6 +867,13 @@ function statementsOnlySection(kind: "mycorrhiza" | "host_pathogen", raw: unknow
     if (!isRecord(value)) return null;
     const doi = value.doi;
     if (doi !== undefined && doi !== null && typeof doi !== "string") return null;
+    if ("source_references" in value) {
+      const refs = Array.isArray(value.source_references) && value.source_references.length === 0
+        ? []
+        : edgeReferences({ ...value, edge_ids: value.kg_edge_ids });
+      if (refs === null) return null;
+      return item(str(value.statement), { references: refs, detail: str(value.partner), state: str(value.class) });
+    }
     return item(str(value.statement), { doi: str(doi), detail: str(value.partner), state: str(value.class) });
   });
   if (items === null) return { unreadable: true, kind };

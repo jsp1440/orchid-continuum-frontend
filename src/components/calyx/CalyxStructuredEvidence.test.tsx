@@ -358,3 +358,52 @@ describe("pre-#2420 block shape", () => {
     expect(all("calyx-evidence-empty")).toHaveLength(1);
   });
 });
+
+describe("mycorrhiza source links", () => {
+  const doi = "10.1016/j.sajb.2019.06.029";
+  const first = {
+    statement: "Ceratobasidium supported germination in culture, not proved in the wild.",
+    partner: "Ceratobasidium", class: "OBSERVED", kg_edge_ids: [150657], doi,
+    source_references: [{ kg_edge_id: 150657, doi }],
+  };
+  const second = {
+    statement: "Sebacina vermifera supported germination in culture, not proved in the wild.",
+    partner: "Sebacina vermifera", class: "OBSERVED", kg_edge_ids: [150658], doi,
+    source_references: [{ kg_edge_id: 150658, doi }],
+  };
+  function showRows(statements: unknown[]) {
+    show({
+      status: "available", species: "Epidendrum secundum", topics: ["mycorrhiza"], reading: [],
+      subjects: [{ species: "Epidendrum secundum", evidence: { mycorrhiza: { statements } } }],
+    });
+    click(button(/Mycorrhizal records/));
+  }
+  it("binds both observations to their own source link, even when reversed", () => {
+    showRows([second, first]);
+    const refs = all("calyx-edge-reference");
+    expect(refs).toHaveLength(2);
+    expect(refs[0].closest("li")?.textContent).toContain("Sebacina vermifera");
+    expect(refs[0].textContent).toContain("Edge 150658");
+    expect(refs[1].closest("li")?.textContent).toContain("Ceratobasidium");
+    expect(refs[1].textContent).toContain("Edge 150657");
+    for (const ref of refs) expect(ref.querySelector("a")?.href).toBe("https://doi.org/" + doi);
+  });
+  it("never links a withheld ref using the row DOI", () => {
+    showRows([first, { ...second, source_references: [] }]);
+    expect(all("calyx-edge-reference")).toHaveLength(1);
+    expect(text()).toContain("Sebacina vermifera");
+    const section = container.querySelector('[data-kind="mycorrhiza"]');
+    expect(section?.querySelectorAll("a")).toHaveLength(1);
+    expect(text()).not.toContain("Edge 150658");
+  });
+  it("does not display a mismatched edge-source binding", () => {
+    show({
+      status: "available", species: "Epidendrum secundum", topics: ["mycorrhiza"], reading: [],
+      subjects: [{ species: "Epidendrum secundum", evidence: { mycorrhiza: { statements: [
+        { ...second, source_references: first.source_references },
+      ] } } }],
+    });
+    expect(text()).toContain("Mycorrhizal records: could not be displayed.");
+    expect(all("calyx-edge-reference")).toHaveLength(0);
+  });
+});
