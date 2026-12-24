@@ -8,6 +8,7 @@ import {
   resolveFederatedSpecies,
   speciesPageHrefForMedia,
   type DossierSubjectResolution,
+  type FederationResolveResult,
 } from '@/lib/speciesDossier';
 import { publicKnowledgeGraphHref } from '@/lib/knowledgeGraph';
 import { dossierRecordNumber, openedDossierRecord } from '@/lib/openedDossierRecord';
@@ -29,6 +30,12 @@ function dossierHref(identity: { taxon_id: string; accepted_name: string }): str
   return speciesPageHrefForMedia(identity.accepted_name, dossierRecordNumber(identity.taxon_id));
 }
 
+/** The resolver has nothing more to add once it has called the name ambiguous. */
+const ALREADY_AMBIGUOUS: FederationResolveResult = {
+  status: 'unresolved', incoming_name: null, matched_name: null, match_state: 'none', taxon_id: null,
+  canonical_dossier_url: null, candidates: [], partner_slug: null, reciprocal_source_url: null, explanation: '',
+};
+
 export default function SpeciesArrivalEvidence({ taxon }: { taxon: string }) {
   const [state, setState] = useState<{
     taxon: string;
@@ -45,21 +52,28 @@ export default function SpeciesArrivalEvidence({ taxon }: { taxon: string }) {
         // A name-addressed read, exactly as the dossier page performs it for
         // `/species/<name>?name=<name>`: the route read is by name, and the
         // resolver decides when that is not an id.
-        const read = (routeId: string) => resolveDossierForSubjectOutcome(
-          routeId,
+        const { resolution } = await resolveDossierForSubjectOutcome(
+          taxon,
           taxon,
           { fetchDossier: fetchSpeciesDossier, resolveSpecies: resolveFederatedSpecies },
           controller.signal,
         );
-        const { resolution } = await read(taxon);
         // Several records hold this name, and this visitor already opened one of
         // them: read that one. It must be among the resolver's own candidates and
         // is still refused unless it is this exact species.
         const opened = resolution.state === 'ambiguous' ? openedDossierRecord(taxon) : null;
         if (resolution.state === 'ambiguous' && opened &&
             resolution.candidates.some((candidate) => dossierRecordNumber(candidate.taxon_id) === opened)) {
-          const chosen = (await read(opened)).resolution;
-          if (chosen.state === 'resolved') {
+          // The name has already been asked about, so it is not asked again: a
+          // failed read of this record is then reported as a failure, not as
+          // ambiguity. A record that is not this species leaves the name ambiguous.
+          const { resolution: chosen } = await resolveDossierForSubjectOutcome(
+            opened,
+            taxon,
+            { fetchDossier: fetchSpeciesDossier, resolveSpecies: async () => ALREADY_AMBIGUOUS },
+            controller.signal,
+          );
+          if (chosen.state !== 'unconfirmed') {
             if (!controller.signal.aborted) setState({ taxon, resolution: chosen, openedRecord: opened });
             return;
           }

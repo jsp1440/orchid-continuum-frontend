@@ -450,10 +450,10 @@ interface PublicOccurrencePage {
 /**
  * The live feed files the genus in lower case ("vanilla"). A genus name is always written with a
  * capital, and species filters, record cards and dossier links compare or show "Genus epithet".
- * Only the first letter changes; a leading hybrid sign is kept.
+ * Only the first letter changes; a leading hybrid sign (× or x) is kept.
  */
 function capitalisedGenus(genus: string | null | undefined): string | null {
-  return genus?.replace(/^([×\s]*)(\p{Ll})/u, (_, lead: string, first: string) => lead + first.toUpperCase()) ?? null;
+  return genus?.replace(/^(\s*(?:×\s*|x\s+)?)(?!x\s)(\p{Ll})/u, (_, lead: string, first: string) => lead + first.toUpperCase()) ?? null;
 }
 
 /**
@@ -997,7 +997,9 @@ function atlasRowToPoint(
   const genus =
     row.genus ?? linkedSpecies?.genus ?? row.scientific_name.split(' ')[0] ?? 'Unknown';
   const species = row.species ?? linkedSpecies?.epithet ?? '';
-  const canonical = species ? `${genus} ${species}` : row.scientific_name;
+  // "Vanilla × tahitensis" filed with the bare epithet is a hybrid, not the species "Vanilla tahitensis".
+  const hybrid = /^\S+\s+(?:×|x\s)/.test(row.scientific_name) && !/^(?:×|x\s)/.test(species) ? '× ' : '';
+  const canonical = species ? `${genus} ${hybrid}${species}` : row.scientific_name;
   const speciesId = row.species_id ?? linkedSpecies?.id;
   const mycorrhizal =
     lookupMyco(mycoIdx, speciesId, canonical) ??

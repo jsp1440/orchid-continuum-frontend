@@ -85,6 +85,8 @@ const requests: string[] = [];
 /** record number → the species its dossier is really about */
 let records: Record<string, string> = {};
 let ambiguousName = '';
+/** record numbers whose dossier read fails */
+let failing: string[] = [];
 
 function respond(input: RequestInfo | URL, init?: RequestInit): Response {
   const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
@@ -93,6 +95,7 @@ function respond(input: RequestInfo | URL, init?: RequestInit): Response {
     new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
   const dossier = decodeURIComponent(url.pathname).match(/^\/api\/platform\/species\/(?:calyx:)?(\d+)\/dossier$/);
   if (dossier) {
+    if (failing.includes(dossier[1])) return json(503, { detail: 'Synthetic outage.' });
     const species = records[dossier[1]];
     return species ? json(200, dossierBody(species, dossier[1])) : json(404, { detail: 'No record.' });
   }
@@ -152,6 +155,7 @@ async function throughAtlasToCalyx() {
 
 beforeEach(() => {
   requests.length = 0;
+  failing = [];
   window.sessionStorage.clear();
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => respond(input, init)));
   vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} unobserve() {} });
@@ -216,6 +220,22 @@ describe.each(DUPLICATES)('%s, held by records %s and %s', (species, chosen, oth
     await waitFor(() => expect(requests.filter((u) => u.includes('/dossier')).length).toBeGreaterThan(1));
     expect(requests.some((u) => u.includes('/evidence-manifest'))).toBe(false);
     expect(screen.queryByTestId('manifest-source')).toBeNull();
+  });
+});
+
+describe('an opened record that cannot be read', () => {
+  it('is a failure with a retry in Calyx, not an ambiguity', async () => {
+    ambiguousName = 'Vanilla albida';
+    records = { 682: 'Vanilla albida', 46399: 'Vanilla albida' };
+    open(`${byName('Vanilla albida')}&dossierCandidate=682`);
+    await atlasLink();
+    failing = ['682'];
+    const evidence = await throughAtlasToCalyx();
+    await within(evidence).findByTestId('calyx-species-evidence-unavailable');
+    expect(within(evidence).queryByTestId('calyx-species-evidence-ambiguous')).toBeNull();
+    failing = [];
+    fireEvent.click(within(evidence).getByRole('button', { name: 'Try again' }));
+    await within(evidence).findByTestId('calyx-species-evidence-opened-record');
   });
 });
 

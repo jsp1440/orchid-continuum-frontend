@@ -21,9 +21,11 @@ const ROWS: Row[] = [
   { scientific_name: 'Vanilla planifolia Andrews', genus: 'Vanilla', species: 'planifolia' },
   { scientific_name: 'Vanilla mexicana Mill.', genus: 'vanilla', species: 'mexicana' },
   { scientific_name: 'Vanilla × tahitensis J.W.Moore', genus: 'vanilla', species: null },
+  { scientific_name: 'Vanilla × tahitensis J.W.Moore', genus: 'vanilla', species: 'tahitensis' },
+  { scientific_name: 'Vanilla x tahitensis', genus: 'vanilla', species: 'tahitensis' },
 ];
 
-async function points(rows: Row[] = ROWS) {
+async function points(rows: Row[] = ROWS, genus = 'Vanilla') {
   vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
     total: null, offset: 0, scanned: rows.length, next_offset: null,
     items: rows.map((row, i) => ({
@@ -31,7 +33,7 @@ async function points(rows: Row[] = ROWS) {
       location: { cell_lat: 1.5 + i, cell_lng: 2.5, cell_deg: 1, reason: 'synthetic', notice: 'synthetic' },
     })),
   }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
-  return (await fetchAtlasGenusSample('Vanilla', new AbortController().signal))!.points;
+  return (await fetchAtlasGenusSample(genus, new AbortController().signal))!.points;
 }
 const found = async (species: string) =>
   applyAtlasFilters(await points(), { species: [species] }).map((p) => p.id);
@@ -55,5 +57,16 @@ describe('species scope on live-shaped rows', () => {
     expect(await found('Vanilla mexicana')).toEqual(['3']);
     expect(await found('Vanilla albida')).toEqual([]);
     expect(await found('Vanilla tahitensis')).toEqual([]);
+    expect(await found('Vanilla × tahitensis')).toEqual(['5', '6']);
+  });
+
+  it.each([
+    ['×brassocattleya', '×Brassocattleya'],
+    ['x brassocattleya', 'x Brassocattleya'],
+    ['x Brassocattleya', 'x Brassocattleya'],
+    ['xylobium', 'Xylobium'],
+  ])('capitalises the genus %s as %s, keeping a hybrid sign', async (raw, written) => {
+    const [point] = await points([{ scientific_name: raw, genus: raw, species: null }], raw);
+    expect(point.genus).toBe(written);
   });
 });
