@@ -22,7 +22,11 @@ import {
   seedResearchCalyxPersistence,
 } from "@/lib/researchCalyxRouteBridge";
 import { parseClassroomInvestigationContext } from "@/lib/classroomInvestigationNavigation";
-import { parseSpeciesDossierCalyxContext } from "@/lib/speciesDossierCalyxNavigation";
+import {
+  ATLAS_SPECIES_CALYX_ORIGIN,
+  parseSpeciesDossierCalyxContext,
+} from "@/lib/speciesDossierCalyxNavigation";
+import SpeciesArrivalEvidence from "@/components/calyx/SpeciesArrivalEvidence";
 import CalyxWorkspace from "@/pages/CalyxWorkspace";
 
 export default function AtlasAwareCalyxRoute() {
@@ -181,13 +185,19 @@ export default function AtlasAwareCalyxRoute() {
           of it. */}
       {dossierContext ? (
         <section
-          aria-label="Species Dossier handoff context"
+          aria-label={
+            dossierContext.origin === ATLAS_SPECIES_CALYX_ORIGIN
+              ? "Atlas species handoff context"
+              : "Species Dossier handoff context"
+          }
           className="border-b bg-muted/50 px-5 py-3 text-foreground"
         >
           <div className="mx-auto flex max-w-7xl flex-wrap items-start justify-between gap-3">
             <div>
               <p className="text-xs font-medium uppercase tracking-[0.18em] text-muted-foreground">
-                Continuing from the Species Dossier
+                {dossierContext.origin === ATLAS_SPECIES_CALYX_ORIGIN
+                  ? "Continuing from the Atlas species view"
+                  : "Continuing from the Species Dossier"}
               </p>
               <p className="mt-1 text-sm">
                 <strong>Subject:</strong> <i>{dossierContext.taxon}</i>
@@ -203,14 +213,14 @@ export default function AtlasAwareCalyxRoute() {
               </Link>
             </div>
             <p className="max-w-md text-xs text-muted-foreground">
-              The species is bounded navigation context carried from the dossier — it says what you
-              were reading, not what has been established. The dossier's evidence, receipts and
-              conclusions stayed in the dossier, and nothing Calyx says here becomes evidence by
-              being said.
+              {dossierContext.origin === ATLAS_SPECIES_CALYX_ORIGIN
+                ? "The species is bounded navigation context carried from the Atlas — it says what you were looking at, not what has been established. No cell, count, country or record travelled with it, and nothing Calyx says here becomes evidence by being said."
+                : "The species is bounded navigation context carried from the dossier — it says what you were reading, not what has been established. The dossier's evidence, receipts and conclusions stayed in the dossier, and nothing Calyx says here becomes evidence by being said."}
             </p>
           </div>
         </section>
       ) : null}
+      {dossierContext ? <SpeciesArrivalEvidence taxon={dossierContext.taxon} /> : null}
 
       {/* A learner draft must announce itself as one. Calyx answering a
           classroom question in the same register as a curated investigation is

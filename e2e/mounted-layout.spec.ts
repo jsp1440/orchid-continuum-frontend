@@ -55,6 +55,51 @@ const RELATIVE_LUMINANCE_CHANNEL = (value: number) => {
   return channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
 };
 
+/**
+ * The fixed navigation bar is skipped by the sideways-drag check above (a
+ * fixed element never widens the page), so a header that runs off the right
+ * edge was invisible to it. At 1024px the inline link row clipped Sign in and
+ * Join; this measures every visible header control against the viewport.
+ */
+const HEADER_WIDTHS = [
+  { name: "iPad Pro portrait", width: 1024, height: 1366 },
+  { name: "iPad Air landscape", width: 1180, height: 820 },
+  { name: "iPad Air portrait", width: 820, height: 1180 },
+  { name: "desktop", width: 1440, height: 900 },
+];
+
+test.describe("navigation bar fits", () => {
+  for (const viewport of HEADER_WIDTHS) {
+    test(`every header control is on screen at ${viewport.name} (${viewport.width}px)`, async ({ browser }) => {
+      const context = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height } });
+      const page = await context.newPage();
+      await page.route("**/*", (route) => {
+        const host = new URL(route.request().url()).hostname;
+        return host === "127.0.0.1" || host === "localhost" ? route.continue() : route.abort();
+      });
+      await page.goto("/", { waitUntil: "domcontentloaded" });
+      await page.waitForTimeout(600);
+      const clipped = await page.evaluate(() => {
+        const width = document.documentElement.clientWidth;
+        const header = document.querySelector("header");
+        if (!header) return ["no header"];
+        return [...header.querySelectorAll("a, button")]
+          .filter((element) => {
+            const box = element.getBoundingClientRect();
+            return box.width > 0 && box.height > 0 && getComputedStyle(element).visibility !== "hidden";
+          })
+          .filter((element) => {
+            const box = element.getBoundingClientRect();
+            return box.right > width + 1 || box.left < -1;
+          })
+          .map((element) => (element.textContent || element.getAttribute("aria-label") || element.tagName).trim().slice(0, 40));
+      });
+      await context.close();
+      expect(clipped, clipped.join(", ")).toEqual([]);
+    });
+  }
+});
+
 test.describe("mounted layout", () => {
   for (const viewport of WIDTHS) {
     test(`no page drags sideways at ${viewport.name} (${viewport.width}px)`, async ({ browser }) => {

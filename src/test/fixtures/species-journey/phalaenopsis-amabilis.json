@@ -1,0 +1,1021 @@
+{
+  "exchanges": [
+    {
+      "body": {
+        "detail": "No canonical taxon record exists for this identifier."
+      },
+      "method": "GET",
+      "path": "/api/platform/species/Phalaenopsis%20amabilis/dossier",
+      "query": {},
+      "status": 404
+    },
+    {
+      "body": {
+        "candidates": [],
+        "canonical_dossier_url": "https://oc.test/species/101",
+        "explanation": "Resolved through canonical taxonomy and synonym identity without inferring scientific claims.",
+        "incoming_name": "Phalaenopsis amabilis",
+        "match_state": "accepted_name",
+        "matched_name": "Phalaenopsis amabilis",
+        "partner_slug": null,
+        "reciprocal_source_url": null,
+        "status": "resolved",
+        "taxon_id": "101"
+      },
+      "method": "GET",
+      "path": "/api/platform/federation/resolve-species",
+      "query": {
+        "name": "Phalaenopsis amabilis"
+      },
+      "status": 200
+    },
+    {
+      "body": {
+        "accepted_name": "Phalaenopsis amabilis",
+        "atlas": {
+          "contract_version": "oc-species-atlas-v1",
+          "generated_at": "2026-12-10T00:00:00Z",
+          "layers": [],
+          "provenance": [],
+          "taxon_id": "101",
+          "unavailable_layers": [
+            "occurrences",
+            "range",
+            "protected_areas",
+            "elevation",
+            "climate"
+          ]
+        },
+        "atlas_summary": {
+          "items": [],
+          "receipts": [],
+          "state": "unavailable",
+          "summary": null,
+          "unavailable_reason": "Atlas layers are not assembled from a verified occurrence source in this path."
+        },
+        "calyx_narrative": {
+          "items": [],
+          "receipts": [],
+          "state": "unavailable",
+          "summary": null,
+          "unavailable_reason": "No Calyx narrative is published for this taxon; narratives require human scientific review."
+        },
+        "conservation": {
+          "items": [],
+          "receipts": [],
+          "state": "unavailable",
+          "summary": null,
+          "unavailable_reason": "Not yet assembled from verified sources for this taxon. Absence here is not evidence of absence in the scientific literature."
+        },
+        "contract_version": "oc-species-dossier-v1",
+        "cultivation": {
+          "items": [],
+          "receipts": [],
+          "state": "unavailable",
+          "summary": null,
+          "unavailable_reason": "Not yet assembled from verified sources for this taxon. Absence here is not evidence of absence in the scientific literature."
+        },
+        "display_name": "Phalaenopsis amabilis",
+        "distribution": {
+          "items": [],
+          "receipts": [],
+          "state": "unavailable",
+          "summary": null,
+          "unavailable_reason": "Distribution is not served through the dossier: occurrence and locality records are protected and are never emitted by this path. Distribution and habitat descriptions from federated sources are withheld pending locality-sensitivity review."
+        },
+        "ecology": {
+          "items": [],
+          "receipts": [],
+          "state": "unavailable",
+          "summary": null,
+          "unavailable_reason": "Not yet assembled from verified sources for this taxon. Absence here is not evidence of absence in the scientific literature."
+        },
+        "evidence_links": {
+          "held": {},
+          "links": {
+            "atlas_panel": null,
+            "checklist_statements": "/api/platform/species/101/checklist-statements"
+          },
+          "notice": "These are counts of statements of one checklist (World Plants, as loaded into the Continuum): unreviewed, in the checklist's own words, and not findings of the Continuum. A count is the number of statements retrieved for the topic in this store, not a claim about what exists; a topic with none retrieved says nothing about the taxon.",
+          "read_only": true,
+          "reason_code": "MCP_EVIDENCE_DSN_NOT_CONFIGURED",
+          "schema": "oc.dossier-evidence-links.v1",
+          "state": "unavailable",
+          "summary": "The checklist statements of this taxon could not be counted. Nothing is concluded from that.",
+          "taxon": {
+            "canonical_key": "taxon:101",
+            "kg_node_id": 7101
+          }
+        },
+        "freshness": {
+          "as_of": null,
+          "source": null,
+          "state": "unknown"
+        },
+        "full_scientific_name": "Phalaenopsis amabilis (L.) Blume",
+        "generated_at": "2026-12-10T00:00:00Z",
+        "graph_identity": {
+          "accepted_name": "Phalaenopsis amabilis",
+          "backbone_id": "101",
+          "canonical_key": "taxon:101",
+          "canonical_key_kind": "backbone_row",
+          "kg_node_id": 7101,
+          "link_state": "linked",
+          "older_id": "101",
+          "schema": "oc.identity-bridge.v1",
+          "status": "available"
+        },
+        "historical_media": {
+          "items": [],
+          "receipts": [],
+          "state": "unavailable",
+          "summary": null,
+          "unavailable_reason": "Not yet assembled from verified sources for this taxon. Absence here is not evidence of absence in the scientific literature."
+        },
+        "identification_matrix": {
+          "items": [],
+          "receipts": [],
+          "state": "unavailable",
+          "summary": null,
+          "unavailable_reason": "The identification matrix is not assembled from verified diagnostic evidence in this path."
+        },
+        "identity": {
+          "accepted_name": "Phalaenopsis amabilis",
+          "authorship": "(L.) Blume",
+          "display_name": "Phalaenopsis amabilis",
+          "full_scientific_name": "Phalaenopsis amabilis (L.) Blume",
+          "genus": "Phalaenopsis",
+          "rank": "species",
+          "specific_epithet": "amabilis",
+          "synonyms": [],
+          "taxon_id": "101",
+          "taxonomic_status": "recorded_in_orchid_taxonomy_table"
+        },
+        "knowledge_graph": {
+          "items": [
+            {
+              "canonical_key": "pollinator:moth",
+              "confidence_label": "moderate",
+              "confidence_score": 0.7,
+              "display_label": "hawk moth",
+              "edge_type": "pollinated_by",
+              "evidence_class": "literature",
+              "node_type": "pollinator"
+            }
+          ],
+          "receipts": [
+            {
+              "attribution": null,
+              "confidence": null,
+              "evidence_state": "available",
+              "license": null,
+              "notes": "Relation as persisted; confidence is the graph's own score, not a verdict.",
+              "record_id": "5",
+              "retrieved_at": null,
+              "source_id": "oc_graph.kg_edges",
+              "source_name": "Persisted knowledge graph edge",
+              "source_url": null
+            }
+          ],
+          "state": "available",
+          "summary": "1 persisted graph relation name this taxon.",
+          "unavailable_reason": null
+        },
+        "literature": {
+          "items": [],
+          "receipts": [],
+          "state": "unavailable",
+          "summary": null,
+          "unavailable_reason": "Not yet assembled from verified sources for this taxon. Absence here is not evidence of absence in the scientific literature."
+        },
+        "living_media": {
+          "items": [
+            {
+              "commercial_use": false,
+              "download": false,
+              "export": false,
+              "gbif_occurrence_key": "gbif-1",
+              "id": 9001,
+              "identification_state": "source_record_not_independently_verified",
+              "licence_class": "noncommercial",
+              "licence_name": "CC BY-NC 4.0",
+              "licence_url": "https://creativecommons.org/licenses/by-nc/4.0/",
+              "license": "CC-BY-NC-4.0",
+              "noncommercial_display_policy": "display_on_continuum_pages_owner_approved_20261123",
+              "observer_name": "A. Grower",
+              "rights_holder": "A. Grower",
+              "share_alike_notice": false,
+              "source": "iNaturalist",
+              "unmodified_only": false,
+              "url": "https://images.example/1.jpg"
+            },
+            {
+              "commercial_use": true,
+              "download": true,
+              "export": true,
+              "gbif_occurrence_key": null,
+              "id": 9002,
+              "identification_state": "source_record_not_independently_verified",
+              "licence_class": "open_sharealike",
+              "licence_name": "CC BY-SA 4.0",
+              "licence_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+              "license": "CC-BY-SA-4.0",
+              "observer_name": "B. Photographer",
+              "rights_holder": null,
+              "share_alike_notice": true,
+              "source": "Wikimedia Commons",
+              "unmodified_only": false,
+              "url": "https://images.example/2.jpg"
+            }
+          ],
+          "receipts": [
+            {
+              "attribution": "A. Grower",
+              "confidence": null,
+              "evidence_state": "provisional",
+              "license": "CC-BY-NC-4.0",
+              "notes": "Source record identification is not independently verified by Orchid Continuum.",
+              "record_id": "9001",
+              "retrieved_at": null,
+              "source_id": "public.orchid_images",
+              "source_name": "iNaturalist",
+              "source_url": null
+            },
+            {
+              "attribution": "B. Photographer",
+              "confidence": null,
+              "evidence_state": "provisional",
+              "license": "CC-BY-SA-4.0",
+              "notes": "Source record identification is not independently verified by Orchid Continuum.",
+              "record_id": "9002",
+              "retrieved_at": null,
+              "source_id": "public.orchid_images",
+              "source_name": "Wikimedia Commons",
+              "source_url": null
+            }
+          ],
+          "state": "provisional",
+          "summary": "2 stored image records with licence and attribution. 1 other stored record(s) withheld: licence not cleared for public display.",
+          "unavailable_reason": null
+        },
+        "matrix_url": "/orchid-identification?taxon_id=101",
+        "morphology": {
+          "items": [],
+          "receipts": [],
+          "state": "unavailable",
+          "summary": null,
+          "unavailable_reason": "Not yet assembled from verified sources for this taxon. Absence here is not evidence of absence in the scientific literature."
+        },
+        "mycorrhizae": {
+          "items": [],
+          "receipts": [],
+          "state": "unavailable",
+          "summary": null,
+          "unavailable_reason": "Not yet assembled from verified sources for this taxon. Absence here is not evidence of absence in the scientific literature."
+        },
+        "nomenclature": {
+          "items": [],
+          "receipts": [],
+          "state": "unavailable",
+          "summary": null,
+          "unavailable_reason": "Not yet assembled from verified sources for this taxon. Absence here is not evidence of absence in the scientific literature."
+        },
+        "partner_references": [],
+        "phenology": {
+          "items": [],
+          "receipts": [],
+          "state": "unavailable",
+          "summary": null,
+          "unavailable_reason": "Not yet assembled from verified sources for this taxon. Absence here is not evidence of absence in the scientific literature."
+        },
+        "pollinators": {
+          "items": [],
+          "receipts": [],
+          "state": "unavailable",
+          "summary": null,
+          "unavailable_reason": "Not yet assembled from verified sources for this taxon. Absence here is not evidence of absence in the scientific literature."
+        },
+        "protologue": {
+          "items": [],
+          "receipts": [],
+          "state": "unavailable",
+          "summary": null,
+          "unavailable_reason": "Not yet assembled from verified sources for this taxon. Absence here is not evidence of absence in the scientific literature."
+        },
+        "provenance": [
+          {
+            "attribution": null,
+            "confidence": null,
+            "evidence_state": "available",
+            "license": null,
+            "notes": "Identity record as stored; authorship and synonymy are not yet carried by this table.",
+            "record_id": "101",
+            "retrieved_at": "2026-12-10T00:00:00Z",
+            "source_id": "public.orchid_taxonomy",
+            "source_name": "Orchid Continuum taxonomy table",
+            "source_url": null
+          }
+        ],
+        "related_species": [
+          {
+            "display_name": "Phalaenopsis aphrodite Rchb.f.",
+            "relation": "same_genus",
+            "taxon_id": "102"
+          }
+        ],
+        "research_gaps": {
+          "items": [],
+          "receipts": [],
+          "state": "unavailable",
+          "summary": null,
+          "unavailable_reason": "Not yet assembled from verified sources for this taxon. Absence here is not evidence of absence in the scientific literature."
+        },
+        "taxon_id": "101",
+        "type_material": {
+          "items": [],
+          "receipts": [],
+          "state": "unavailable",
+          "summary": null,
+          "unavailable_reason": "Not yet assembled from verified sources for this taxon. Absence here is not evidence of absence in the scientific literature."
+        },
+        "unavailable_sections": [
+          "nomenclature",
+          "protologue",
+          "type_material",
+          "historical_media",
+          "morphology",
+          "distribution",
+          "ecology",
+          "phenology",
+          "pollinators",
+          "mycorrhizae",
+          "conservation",
+          "literature",
+          "cultivation",
+          "calyx_narrative",
+          "research_gaps",
+          "atlas_summary",
+          "identification_matrix"
+        ]
+      },
+      "method": "GET",
+      "path": "/api/platform/species/101/dossier",
+      "query": {},
+      "status": 200
+    },
+    {
+      "body": {
+        "contract_version": "1.1.0",
+        "contradictions": [],
+        "fills_gaps": false,
+        "is_scientific_review": false,
+        "records_outside_dossier_sections": {},
+        "schema": "oc.species-dossier.evidence-manifest.v1",
+        "sections": [
+          {
+            "absent_meaning": "no_record_for_this_section_in_the_sources_read",
+            "is_evidence_of_absence": false,
+            "section": "description_morphology",
+            "served_record_count": 0,
+            "sources": [],
+            "state": "absent",
+            "state_qualifier": null,
+            "withheld": [],
+            "withheld_sources": []
+          },
+          {
+            "absent_meaning": "no_record_for_this_section_in_the_sources_read",
+            "is_evidence_of_absence": false,
+            "section": "matrix_traits",
+            "served_record_count": 0,
+            "sources": [],
+            "state": "absent",
+            "state_qualifier": null,
+            "withheld": [],
+            "withheld_sources": []
+          },
+          {
+            "absent_meaning": null,
+            "is_evidence_of_absence": false,
+            "section": "mycorrhizal_relationships",
+            "served_record_count": 1,
+            "sources": [
+              {
+                "citations": [],
+                "claim_kind": null,
+                "dataset": null,
+                "kind": "knowledge_graph_edge",
+                "origin": "oc_graph.kg_edges",
+                "record_count": 1,
+                "record_ids": [
+                  "oc_graph.kg_edges:9104"
+                ],
+                "record_ids_truncated": false,
+                "relation": "mycorrhizal_association",
+                "review_state": "unknown"
+              }
+            ],
+            "state": "present",
+            "state_qualifier": null,
+            "withheld": [],
+            "withheld_sources": []
+          },
+          {
+            "absent_meaning": null,
+            "is_evidence_of_absence": false,
+            "section": "pollinator_relationships",
+            "served_record_count": 3,
+            "sources": [
+              {
+                "citations": [],
+                "claim_kind": null,
+                "dataset": null,
+                "kind": "knowledge_graph_edge",
+                "origin": "oc_graph.kg_edges",
+                "record_count": 1,
+                "record_ids": [
+                  "oc_graph.kg_edges:9103"
+                ],
+                "record_ids_truncated": false,
+                "relation": "checklist_remark_names_an_insect",
+                "review_state": "unreviewed"
+              },
+              {
+                "citations": [],
+                "claim_kind": null,
+                "dataset": null,
+                "kind": "knowledge_graph_edge",
+                "origin": "oc_graph.kg_edges",
+                "record_count": 1,
+                "record_ids": [
+                  "oc_graph.kg_edges:9102"
+                ],
+                "record_ids_truncated": false,
+                "relation": "cited_flower_visitation_record",
+                "review_state": "unreviewed"
+              },
+              {
+                "citations": [],
+                "claim_kind": null,
+                "dataset": null,
+                "kind": "knowledge_graph_edge",
+                "origin": "oc_graph.kg_edges",
+                "record_count": 1,
+                "record_ids": [
+                  "oc_graph.kg_edges:9101"
+                ],
+                "record_ids_truncated": false,
+                "relation": "cited_pollination_record",
+                "review_state": "reviewed"
+              }
+            ],
+            "state": "present",
+            "state_qualifier": "reviewed_pollination_record",
+            "withheld": [],
+            "withheld_sources": []
+          },
+          {
+            "absent_meaning": "no_record_for_this_section_in_the_sources_read",
+            "is_evidence_of_absence": false,
+            "section": "ecology",
+            "served_record_count": 0,
+            "sources": [],
+            "state": "absent",
+            "state_qualifier": null,
+            "withheld": [],
+            "withheld_sources": []
+          },
+          {
+            "absent_meaning": "no_record_for_this_section_in_the_sources_read",
+            "is_evidence_of_absence": false,
+            "location_rule": {
+              "carried_here": "record counts and sources only; no coordinate and no locality text",
+              "contract": null,
+              "owner": "location-rule lane (dispatch item of 2026-11-30)"
+            },
+            "section": "distribution",
+            "served_record_count": 0,
+            "sources": [],
+            "state": "absent",
+            "state_qualifier": null,
+            "withheld": [],
+            "withheld_sources": []
+          },
+          {
+            "absent_meaning": "no_record_for_this_section_in_the_sources_read",
+            "is_evidence_of_absence": false,
+            "section": "cultivation",
+            "served_record_count": 0,
+            "sources": [],
+            "state": "absent",
+            "state_qualifier": null,
+            "withheld": [],
+            "withheld_sources": []
+          },
+          {
+            "absent_meaning": "no_record_for_this_section_in_the_sources_read",
+            "is_evidence_of_absence": false,
+            "section": "conservation",
+            "served_record_count": 0,
+            "sources": [],
+            "state": "absent",
+            "state_qualifier": null,
+            "withheld": [],
+            "withheld_sources": []
+          },
+          {
+            "absent_meaning": "no_record_for_this_section_in_the_sources_read",
+            "is_evidence_of_absence": false,
+            "section": "literature",
+            "served_record_count": 0,
+            "sources": [],
+            "state": "absent",
+            "state_qualifier": null,
+            "withheld": [],
+            "withheld_sources": []
+          },
+          {
+            "absent_meaning": "no_record_for_this_section_in_the_sources_read",
+            "is_evidence_of_absence": false,
+            "section": "glossary_terms",
+            "served_record_count": 0,
+            "sources": [],
+            "state": "absent",
+            "state_qualifier": null,
+            "withheld": [],
+            "withheld_sources": []
+          },
+          {
+            "absent_meaning": "no_record_for_this_section_in_the_sources_read",
+            "hook": {
+              "accepts": "reviewed_illustration_registry_records",
+              "generation_performed_here": false,
+              "requires": "botanical_review_before_publication"
+            },
+            "is_evidence_of_absence": false,
+            "section": "illustrations",
+            "served_record_count": 0,
+            "sources": [],
+            "state": "absent",
+            "state_qualifier": null,
+            "withheld": [],
+            "withheld_sources": []
+          }
+        ],
+        "sources_read": [
+          "graph relationship facet: flower_visitation",
+          "graph relationship facet: mycorrhiza_cited",
+          "graph relationship facet: pollination_cited",
+          "graph relationship facet: remark_pollinator"
+        ],
+        "summary": {
+          "absent": 9,
+          "present": 2,
+          "withheld": 0
+        },
+        "taxon": {
+          "accepted_taxon_ref": "taxon:101",
+          "dossier_ref": "calyx:101",
+          "scientific_name": "Phalaenopsis amabilis"
+        }
+      },
+      "method": "GET",
+      "path": "/api/platform/species/calyx:101/evidence-manifest",
+      "query": {
+        "name": "Phalaenopsis amabilis"
+      },
+      "status": 200
+    },
+    {
+      "body": {
+        "items": [
+          {
+            "accepted_name": null,
+            "assessment_resolved": true,
+            "biome": null,
+            "conservation_status": null,
+            "country": "Testland",
+            "elevation_band_m": 400,
+            "genus": "Phalaenopsis",
+            "id": "501",
+            "iucn_code": "LC",
+            "location": {
+              "cell_deg": 0.1,
+              "cell_km": 11,
+              "cell_lat": 3.45,
+              "cell_lng": 101.15,
+              "generalised": true,
+              "notice": "Location generalised to about 11 km for public display; precise coordinates and locality text are not published.",
+              "reason": "public-precision"
+            },
+            "media_url": null,
+            "mycorrhizal_data": null,
+            "pollinator_data": null,
+            "region": null,
+            "scientific_name": "Phalaenopsis amabilis",
+            "source_dataset": "gbif_occurrence",
+            "source_record_id": "8001",
+            "species": "amabilis",
+            "species_id": null,
+            "taxonomy_id": "101",
+            "threat_tier": null,
+            "verified": null,
+            "year": 2001
+          },
+          {
+            "accepted_name": null,
+            "assessment_resolved": true,
+            "biome": null,
+            "conservation_status": null,
+            "country": "Testland",
+            "elevation_band_m": 400,
+            "genus": "Phalaenopsis",
+            "id": "502",
+            "iucn_code": "LC",
+            "location": {
+              "cell_deg": 0.1,
+              "cell_km": 11,
+              "cell_lat": 3.45,
+              "cell_lng": 101.15,
+              "generalised": true,
+              "notice": "Location generalised to about 11 km for public display; precise coordinates and locality text are not published.",
+              "reason": "public-precision"
+            },
+            "media_url": null,
+            "mycorrhizal_data": null,
+            "pollinator_data": null,
+            "region": null,
+            "scientific_name": "Phalaenopsis amabilis",
+            "source_dataset": "gbif_occurrence",
+            "source_record_id": "8002",
+            "species": "amabilis",
+            "species_id": null,
+            "taxonomy_id": "101",
+            "threat_tier": null,
+            "verified": null,
+            "year": 2001
+          },
+          {
+            "accepted_name": null,
+            "assessment_resolved": true,
+            "biome": null,
+            "conservation_status": null,
+            "country": "Testland",
+            "elevation_band_m": null,
+            "genus": "Phalaenopsis",
+            "id": "503",
+            "iucn_code": "EN",
+            "location": {
+              "cell_deg": 0.5,
+              "cell_km": 56,
+              "cell_lat": -6.25,
+              "cell_lng": 106.75,
+              "generalised": true,
+              "notice": "Location generalised to about 56 km because this taxon is assessed as threatened (EN); precise sites are withheld to reduce collection risk.",
+              "reason": "iucn-threatened"
+            },
+            "media_url": null,
+            "mycorrhizal_data": null,
+            "pollinator_data": null,
+            "region": null,
+            "scientific_name": "Phalaenopsis amabilis",
+            "source_dataset": "gbif_occurrence",
+            "source_record_id": null,
+            "species": "amabilis",
+            "species_id": null,
+            "taxonomy_id": "101",
+            "threat_tier": "EN",
+            "verified": null,
+            "year": 2001
+          },
+          {
+            "accepted_name": null,
+            "assessment_resolved": true,
+            "biome": null,
+            "conservation_status": null,
+            "country": "Testland",
+            "elevation_band_m": 400,
+            "genus": "Phalaenopsis",
+            "id": "504",
+            "iucn_code": "LC",
+            "location": {
+              "cell_deg": 0.1,
+              "cell_km": 11,
+              "cell_lat": 14.65,
+              "cell_lng": 121.05,
+              "generalised": true,
+              "notice": "Location generalised to about 11 km for public display; precise coordinates and locality text are not published.",
+              "reason": "public-precision"
+            },
+            "media_url": null,
+            "mycorrhizal_data": null,
+            "pollinator_data": null,
+            "region": null,
+            "scientific_name": "Phalaenopsis aphrodite",
+            "source_dataset": "gbif_occurrence",
+            "source_record_id": "8004",
+            "species": "aphrodite",
+            "species_id": null,
+            "taxonomy_id": "102",
+            "threat_tier": null,
+            "verified": null,
+            "year": 2001
+          }
+        ],
+        "limit": 1000,
+        "next_offset": null,
+        "offset": 0,
+        "paging": {
+          "kind": "keyset",
+          "order": "occurrence_id ascending",
+          "statement": "offset is the occurrence id this page starts after (0 for the first page); send next_offset to get the next page. total is not counted."
+        },
+        "policy": {
+          "public_floor_deg": 0.1,
+          "statement": "Every point is the centre of a grid cell, never the recorded site: 0.1 degree (about 11 km) for ordinary records, larger for threatened taxa (VU 0.25, EN 0.5, CR 1 degree) and for records whose source states a larger coordinate uncertainty. Locality text is not published.",
+          "threatened_cell_deg": {
+            "CR": 1.0,
+            "EN": 0.5,
+            "VU": 0.25
+          },
+          "unresolved_floor_deg": 0.1
+        },
+        "returned": 4,
+        "scanned": 4,
+        "schema": "oc.atlas-public-occurrences.v1",
+        "source": "public.orchid_occurrence",
+        "total": null
+      },
+      "method": "GET",
+      "path": "/atlas/public/occurrences",
+      "query": {
+        "genus": "Phalaenopsis",
+        "limit": "1000",
+        "offset": "0"
+      },
+      "status": 200
+    },
+    {
+      "body": {
+        "candidates": [],
+        "canonical_dossier_url": "https://oc.test/species/101",
+        "explanation": "Resolved through canonical taxonomy and synonym identity without inferring scientific claims.",
+        "incoming_name": null,
+        "match_state": "taxon_id",
+        "matched_name": "Phalaenopsis amabilis (L.) Blume",
+        "partner_slug": null,
+        "reciprocal_source_url": null,
+        "status": "resolved",
+        "taxon_id": "101"
+      },
+      "method": "GET",
+      "path": "/api/platform/federation/resolve-species",
+      "query": {
+        "taxon_id": "101"
+      },
+      "status": 200
+    },
+    {
+      "body": {
+        "items": [],
+        "policy": {
+          "public_floor_deg": 0.1,
+          "statement": "Every point is the centre of a grid cell, never the recorded site: 0.1 degree (about 11 km) for ordinary records, larger for threatened taxa (VU 0.25, EN 0.5, CR 1 degree) and for records whose source states a larger coordinate uncertainty. Locality text is not published.",
+          "threatened_cell_deg": {
+            "CR": 1.0,
+            "EN": 0.5,
+            "VU": 0.25
+          },
+          "unresolved_floor_deg": 0.1
+        },
+        "schema": "oc.atlas-public-occurrences.v1",
+        "total": 0
+      },
+      "method": "GET",
+      "path": "/atlas/public/curated-occurrences",
+      "query": {},
+      "status": 200
+    },
+    {
+      "body": {
+        "detail": "Owner session or API key is required"
+      },
+      "method": "GET",
+      "path": "/brain/orchestrator/status",
+      "query": {},
+      "status": 401
+    },
+    {
+      "body": {
+        "detail": "Owner session or API key is required"
+      },
+      "method": "GET",
+      "path": "/api/calyx/speak/conversations",
+      "query": {
+        "limit": "15"
+      },
+      "status": 401
+    },
+    {
+      "body": {
+        "detail": "Owner session or API key is required"
+      },
+      "method": "POST",
+      "path": "/api/calyx/speak/conversations",
+      "query": {},
+      "status": 401
+    },
+    {
+      "body": {
+        "data_gaps": [
+          "media",
+          "occurrences",
+          "geography",
+          "habitat",
+          "climate",
+          "elevation",
+          "glossary",
+          "literature",
+          "evidence",
+          "pollinators",
+          "mycorrhiza",
+          "conservation",
+          "molecular",
+          "research",
+          "education",
+          "anatomy",
+          "physiology",
+          "development",
+          "phenotype",
+          "environment",
+          "cultivation",
+          "biotic_interactions",
+          "causal_reasoning"
+        ],
+        "domain_coverage": {
+          "taxonomy": {
+            "edges": 2,
+            "nodes": 2
+          },
+          "traits": {
+            "edges": 1,
+            "nodes": 1
+          }
+        },
+        "edge_types": [
+          "genus_contains_species",
+          "has_trait"
+        ],
+        "edges": [
+          {
+            "confidence": {
+              "label": "high",
+              "score": 1.0
+            },
+            "edge_type": "genus_contains_species",
+            "evidence_class": "curated",
+            "from": 7001,
+            "id": 8001,
+            "payload": {},
+            "provenance": {
+              "rule_name": "taxonomy_rule",
+              "source_pk": "101",
+              "source_table": "public.taxonomy_species"
+            },
+            "to": 7101
+          },
+          {
+            "confidence": {
+              "label": "high",
+              "score": 1.0
+            },
+            "edge_type": "genus_contains_species",
+            "evidence_class": "curated",
+            "from": 7001,
+            "id": 8002,
+            "payload": {},
+            "provenance": {
+              "rule_name": "taxonomy_rule",
+              "source_pk": "102",
+              "source_table": "public.taxonomy_species"
+            },
+            "to": 7102
+          },
+          {
+            "confidence": {
+              "label": "high",
+              "score": 0.9
+            },
+            "edge_type": "has_trait",
+            "evidence_class": "normalized",
+            "from": 7101,
+            "id": 8003,
+            "payload": {},
+            "provenance": {
+              "rule_name": "traits_build",
+              "source_pk": "t-epiphyte",
+              "source_table": "oc_views.trait_resolved_v4"
+            },
+            "to": 7201
+          }
+        ],
+        "filters": {
+          "edge_types": null,
+          "node_types": null
+        },
+        "focal_node": {
+          "canonical_key": "genus:70",
+          "confidence": {
+            "label": "high",
+            "score": 1.0
+          },
+          "evidence_class": "curated",
+          "id": 7001,
+          "label": "Phalaenopsis",
+          "node_type": "genus",
+          "payload": {},
+          "provenance": {
+            "source_pk": "70",
+            "source_table": "public.taxonomy_genus"
+          }
+        },
+        "graph": {
+          "depth": 2,
+          "edge_count": 3,
+          "node_count": 3
+        },
+        "node_types": [
+          "taxon",
+          "trait"
+        ],
+        "nodes": [
+          {
+            "canonical_key": "taxon:101",
+            "confidence": {
+              "label": "high",
+              "score": 1.0
+            },
+            "evidence_class": "curated",
+            "id": 7101,
+            "label": "Phalaenopsis amabilis",
+            "node_type": "taxon",
+            "payload": {},
+            "provenance": {
+              "source_pk": "101",
+              "source_table": "public.taxonomy_species"
+            }
+          },
+          {
+            "canonical_key": "taxon:102",
+            "confidence": {
+              "label": "high",
+              "score": 1.0
+            },
+            "evidence_class": "curated",
+            "id": 7102,
+            "label": "Phalaenopsis aphrodite",
+            "node_type": "taxon",
+            "payload": {},
+            "provenance": {
+              "source_pk": "102",
+              "source_table": "public.taxonomy_species"
+            }
+          },
+          {
+            "canonical_key": "trait:epiphyte",
+            "confidence": {
+              "label": "high",
+              "score": 0.9
+            },
+            "evidence_class": "normalized",
+            "id": 7201,
+            "label": "epiphyte",
+            "node_type": "trait",
+            "payload": {},
+            "provenance": {
+              "source_pk": "t-epiphyte",
+              "source_table": "oc_views.trait_resolved_v4"
+            }
+          }
+        ],
+        "pagination": {
+          "limit": 500,
+          "next_offset": null,
+          "offset": 0,
+          "truncated": false
+        }
+      },
+      "method": "GET",
+      "path": "/api/knowledge-graph/genus/Phalaenopsis",
+      "query": {
+        "depth": "2",
+        "limit": "500",
+        "offset": "0"
+      },
+      "status": 200
+    }
+  ],
+  "fixture": "oc.species-journey.contract-fixture.v1",
+  "subject": "Phalaenopsis amabilis",
+  "synthetic": "Test fixture produced by tests/test_species_journey_contract_fixture.py from the real routes over in-memory taxonomy rows and stand-in graph reads. Not scientific evidence."
+}

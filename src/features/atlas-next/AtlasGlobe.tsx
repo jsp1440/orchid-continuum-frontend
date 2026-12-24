@@ -213,7 +213,17 @@ const AtlasGlobe: React.FC<Props> = ({
     key.position.set(1, 0.6, 1);
     scene.add(key);
 
-    const globe = new ThreeGlobe()
+    // Avoid saturating the GPU while someone reads the surrounding exhibit.
+    // Allow the intro and polygon transitions to finish, then redraw on change.
+    let dirty = true;
+    const invalidate = () => { dirty = true; };
+    let settleUntil = Infinity;
+    const globe = new ThreeGlobe({ animateIn: !s.reducedMotion })
+      .onGlobeReady(() => {
+        settleUntil = performance.now() + (s.reducedMotion ? 100 : 1800);
+        invalidate();
+      })
+      .polygonsTransitionDuration(s.reducedMotion ? 0 : 1000)
       .showAtmosphere(true)
       .atmosphereColor('#6ea8d8')
       .atmosphereAltitude(0.15)
@@ -274,6 +284,7 @@ const AtlasGlobe: React.FC<Props> = ({
     const colour = new THREE.Color();
 
     const buildMarks = () => {
+      invalidate();
       const g = globeRef.current;
       if (!g) return;
       const marks = marksRef.current;
@@ -473,6 +484,7 @@ const AtlasGlobe: React.FC<Props> = ({
       s.targetDistance = null;
     };
 
+    dom.addEventListener('webglcontextrestored', invalidate);
     dom.addEventListener('pointerdown', onPointerDown);
     dom.addEventListener('pointermove', onPointerMove);
     dom.addEventListener('pointerup', endPointer);
@@ -522,11 +534,16 @@ const AtlasGlobe: React.FC<Props> = ({
         if (Math.abs(diff) < 0.4) s.targetDistance = null;
       }
 
+      const moved = globe.rotation.y !== s.rotY || globe.rotation.x !== s.rotX || camera.position.z !== s.distance;
       globe.rotation.y = s.rotY;
       globe.rotation.x = s.rotX;
       camera.position.z = s.distance;
 
-      renderer.render(scene, camera);
+      if (dirty || moved || now <= settleUntil) {
+        renderer.render(scene, camera);
+        // Include a final frame after the transition, even on a slow device.
+        dirty = now <= settleUntil;
+      }
 
       if (cameraChangeRef.current && now - s.lastReport > 220) {
         s.lastReport = now;
@@ -546,6 +563,7 @@ const AtlasGlobe: React.FC<Props> = ({
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
       renderer.setSize(width, height);
+      invalidate();
     };
     const ro = new ResizeObserver(resize);
     ro.observe(mount);
@@ -553,6 +571,7 @@ const AtlasGlobe: React.FC<Props> = ({
     return () => {
       cancelAnimationFrame(raf);
       ro.disconnect();
+      dom.removeEventListener('webglcontextrestored', invalidate);
       dom.removeEventListener('pointerdown', onPointerDown);
       dom.removeEventListener('pointermove', onPointerMove);
       dom.removeEventListener('pointerup', endPointer);

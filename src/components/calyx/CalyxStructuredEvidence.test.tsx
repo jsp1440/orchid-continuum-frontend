@@ -89,10 +89,10 @@ describe("single taxon, pollination", () => {
   it("links a DOI that has the DOI shape and nothing else", () => {
     show(evidenceOf("pollination-species"));
     click(button(/Cited interaction records/));
-    const links = Array.from(container.querySelectorAll("a"));
+    const links = Array.from(container.querySelectorAll('[data-testid="calyx-structured-evidence"] a'));
     expect(links.length).toBeGreaterThan(0);
     for (const a of links) expect(a.getAttribute("href")).toMatch(/^https:\/\/doi\.org\/10\.\d{4,9}\/\S+$/);
-    expect(container.innerHTML).not.toMatch(/href="(?!https:\/\/doi\.org\/)/);
+    expect(links.every((link) => link.getAttribute("href")?.startsWith("https://doi.org/"))).toBe(true);
   });
 
   it("does not link a malformed DOI and does not link URLs inside source text", () => {
@@ -101,9 +101,82 @@ describe("single taxon, pollination", () => {
     fixtureRecordAt(raw, "subjects", 0, "evidence", "relationships", 0).citation_text = "See https://evil.example/x";
     show(raw);
     click(button(/Cited interaction records/));
-    expect(container.querySelectorAll("a")).toHaveLength(Array.from(container.querySelectorAll("a")).filter((a) => a.getAttribute("href")?.startsWith("https://doi.org/10.")).length);
+    const links = Array.from(container.querySelectorAll('[data-testid="calyx-structured-evidence"] a'));
+    expect(links).toHaveLength(links.filter((a) => a.getAttribute("href")?.startsWith("https://doi.org/10.")).length);
     expect(text()).toContain("See https://evil.example/x");
     expect(text()).toContain("DOI javascript:alert(1)");
+  });
+
+  it("states an unresolved graph name without claiming absence", () => {
+    show({ status: "not_applicable", reason: "NAME_NOT_IN_GRAPH", reading: [] });
+    expect(text()).toContain("cannot answer from these records");
+  });
+
+  it("retains a causal abstention only for the same resolved graph identity", () => {
+    const identity = { species: "Example alba", kg_node_id: 45, canonical_key: "taxon:17", resolution: "RESOLVED" };
+    const reasoning = {
+      schema: "oc.calyx-reasoning-view.v1", is_reviewed_conclusion: false,
+      identity: [identity], steps: [{ label: "NOT_SUPPORTED", text: "A visit is not a dependency." }],
+    };
+    const raw = { ...identity, status: "available", reading: [], reasoning };
+    show(raw);
+    expect(text()).toContain("A visit is not a dependency.");
+    show({ ...raw, kg_node_id: 44 });
+    expect(text()).not.toContain("A visit is not a dependency.");
+  });
+
+  function grouped(refs: unknown, omitSourceReferences = false) {
+    const raw = structuredClone(evidenceOf("pollination-species"));
+    const relationships = fixtureArrayAt(raw, "subjects", 0, "evidence", "relationships");
+    const relationship: Record<string, unknown> = {
+      statement: "A flower visit was reported. Pollination is not established.",
+      edge_ids: [101, 102, 103], citation_text: "Do not copy the first citation", doi: "10.1234/first",
+      source_references: refs,
+    };
+    if (omitSourceReferences) delete relationship.source_references;
+    relationships.splice(0, relationships.length, relationship);
+    show(raw);
+  }
+
+  it("keeps text and DOI references on their own edges without filling withheld gaps", () => {
+    grouped([
+      { kg_edge_id: 102, citation_text: "Text only https://example.org/", doi: null },
+      { kg_edge_id: 101, citation_text: "Study A", doi: "10.1234/a" },
+    ]);
+    click(button(/Cited interaction records/));
+    const refs = container.querySelectorAll('[data-testid="calyx-edge-reference"]');
+    expect(refs).toHaveLength(2);
+    expect(refs[0].textContent).toContain("Edge 102: Text only https://example.org/");
+    expect(refs[0].querySelector("a")).toBeNull();
+    expect(refs[1].textContent).toContain("Edge 101: Study A");
+    expect(refs[1].querySelector("a")?.href).toBe("https://doi.org/10.1234/a");
+    expect(text()).not.toMatch(/Edge 103|Do not copy|10\.1234\/first/);
+    expect(text()).toContain("Pollination is not established.");
+  });
+
+  it("does not fall back to a group citation when all references are withheld", () => {
+    grouped([]);
+    click(button(/Cited interaction records/));
+    expect(text()).not.toMatch(/Do not copy|10\.1234\/first/);
+  });
+
+  it("keeps a multi-edge observation but withholds an unbound group citation when source references are omitted", () => {
+    grouped(undefined, true);
+    click(button(/Cited interaction records/));
+    expect(text()).toContain("A flower visit was reported. Pollination is not established.");
+    expect(text()).not.toMatch(/Do not copy|10\.1234\/first/);
+    expect(container.querySelectorAll('[data-testid="calyx-edge-reference"]')).toHaveLength(0);
+  });
+
+  const ref = { kg_edge_id: 101, citation_text: "Unsafe attribution" };
+  it.each([
+    { refs: [ref, ref] }, { refs: [{ ...ref, kg_edge_id: 111 }] },
+    { refs: [{ ...ref, citation_text_withheld: true }] }, { refs: null },
+    { refs: [{ ...ref, doi: 4 }] }, { refs: [{ ...ref, kg_edge_id: "101" }] },
+  ])("rejects unbound, withheld or malformed references %j", ({ refs }) => {
+    grouped(refs);
+    expect(text()).toContain("Cited interaction records: could not be displayed.");
+    expect(text()).not.toMatch(/Unsafe attribution|Do not copy/);
   });
 
   it("shows not-retrieved as the backend's sentences, never as 'no pollinator'", () => {
@@ -283,5 +356,54 @@ describe("pre-#2420 block shape", () => {
   it("still says no sentences were returned when nothing at all was", () => {
     show({ status: "available", reading: [], species: "A b" });
     expect(all("calyx-evidence-empty")).toHaveLength(1);
+  });
+});
+
+describe("mycorrhiza source links", () => {
+  const doi = "10.1016/j.sajb.2019.06.029";
+  const first = {
+    statement: "Ceratobasidium supported germination in culture, not proved in the wild.",
+    partner: "Ceratobasidium", class: "OBSERVED", kg_edge_ids: [150657], doi,
+    source_references: [{ kg_edge_id: 150657, doi }],
+  };
+  const second = {
+    statement: "Sebacina vermifera supported germination in culture, not proved in the wild.",
+    partner: "Sebacina vermifera", class: "OBSERVED", kg_edge_ids: [150658], doi,
+    source_references: [{ kg_edge_id: 150658, doi }],
+  };
+  function showRows(statements: unknown[]) {
+    show({
+      status: "available", species: "Epidendrum secundum", topics: ["mycorrhiza"], reading: [],
+      subjects: [{ species: "Epidendrum secundum", evidence: { mycorrhiza: { statements } } }],
+    });
+    click(button(/Mycorrhizal records/));
+  }
+  it("binds both observations to their own source link, even when reversed", () => {
+    showRows([second, first]);
+    const refs = all("calyx-edge-reference");
+    expect(refs).toHaveLength(2);
+    expect(refs[0].closest("li")?.textContent).toContain("Sebacina vermifera");
+    expect(refs[0].textContent).toContain("Edge 150658");
+    expect(refs[1].closest("li")?.textContent).toContain("Ceratobasidium");
+    expect(refs[1].textContent).toContain("Edge 150657");
+    for (const ref of refs) expect(ref.querySelector("a")?.href).toBe("https://doi.org/" + doi);
+  });
+  it("never links a withheld ref using the row DOI", () => {
+    showRows([first, { ...second, source_references: [] }]);
+    expect(all("calyx-edge-reference")).toHaveLength(1);
+    expect(text()).toContain("Sebacina vermifera");
+    const section = container.querySelector('[data-kind="mycorrhiza"]');
+    expect(section?.querySelectorAll("a")).toHaveLength(1);
+    expect(text()).not.toContain("Edge 150658");
+  });
+  it("does not display a mismatched edge-source binding", () => {
+    show({
+      status: "available", species: "Epidendrum secundum", topics: ["mycorrhiza"], reading: [],
+      subjects: [{ species: "Epidendrum secundum", evidence: { mycorrhiza: { statements: [
+        { ...second, source_references: first.source_references },
+      ] } } }],
+    });
+    expect(text()).toContain("Mycorrhizal records: could not be displayed.");
+    expect(all("calyx-edge-reference")).toHaveLength(0);
   });
 });

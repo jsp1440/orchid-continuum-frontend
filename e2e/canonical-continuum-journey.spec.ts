@@ -72,17 +72,17 @@ test("1. the homepage offers one featured genus, once", async () => {
   await signIn();
   await visit("/");
 
-  const panel = page.locator('section[aria-labelledby="featured-genus-title"]');
+  const panel = page.locator('section[aria-labelledby="featured-heading"]');
   await expect(panel).toBeVisible();
-  genus = (await panel.locator("#featured-genus-title").innerText()).trim();
+  genus = (await panel.locator("#featured-heading").innerText()).trim();
   expect(genus, "the homepage featured no genus").toMatch(/^[A-Z][A-Za-z-]+$/);
 
-  await expect(page.getByTestId("featured-genus-continuation")).toBeVisible();
-  expect(await page.locator('section[aria-labelledby="featured-genus-title"]').count()).toBe(1);
+  await expect(page.locator("#living-atlas")).toBeVisible();
+  expect(await page.locator('section[aria-labelledby="featured-heading"]').count()).toBe(1);
 });
 
 test("2. Atlas receives that genus and nothing else", async () => {
-  const atlas = page.getByTestId("featured-genus-continuation").getByRole("link", { name: /Explore in Atlas Next/i });
+  const atlas = page.locator("#living-atlas").getByRole("link", { name: /Explore .* in Atlas Next/i });
   await expect(atlas).toBeVisible();
   await atlas.click();
 

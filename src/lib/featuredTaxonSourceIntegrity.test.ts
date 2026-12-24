@@ -46,7 +46,7 @@ describe('featured taxon source integrity', () => {
     for (const legacy of ['WhyContinuumExists','TheKnowledgeGraph','HabitatCards','OrchidGallery','WhyOrchidsMatter','HumanStewardship','NewsFromContinuum','HomeAtlas from']) {
       expect(layout, `AppLayout must not remount legacy homepage surface ${legacy}`).not.toContain(legacy);
     }
-    for (const canonical of ['DailyGenusFeature','CapabilityGrid','HomeAtlasContinuum','PublicCalyxGuide','HomepageStewardshipClose']) {
+    for (const canonical of ['FeaturedGenusExperience','CapabilityGrid','HomepageAtlasExperience','PublicCalyxGuide','HomepageStewardshipClose']) {
       expect(layout, `AppLayout must keep canonical journey surface ${canonical}`).toContain(canonical);
     }
   });

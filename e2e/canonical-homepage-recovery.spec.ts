@@ -42,13 +42,13 @@ test('restored homepage shows the licensed hero and nine working destinations', 
   });
 
   await page.goto('/', { waitUntil: 'domcontentloaded' });
-  const hero = page.getByRole('region', { name: /^Featured orchid:/ });
-  const photograph = hero.getByRole('img');
+  const hero = page.locator('#featured-genus');
+  const photograph = hero.locator('figure img');
   await expect(photograph).toBeVisible();
   await expect.poll(() => photograph.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
-  await expect(hero.getByRole('link', { name: 'Creative Commons terms' }))
+  await expect(hero.locator('figcaption a[href="https://creativecommons.org/licenses/by/4.0/"]'))
     .toHaveAttribute('href', 'https://creativecommons.org/licenses/by/4.0/');
-  await expect(hero).toContainText('Photographer: Fixture photographer');
+  await expect(hero.locator('figcaption')).toContainText('Fixture photographer');
 
   const grid = page.getByRole('region', { name: 'Explore Orchid Continuum' });
   const links = grid.getByRole('link');

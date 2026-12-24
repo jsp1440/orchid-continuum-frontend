@@ -18,13 +18,6 @@ class GlobeBoundary extends Component<{ children: ReactNode; onUnavailable: () =
 export default function HomepageAtlasExperience() {
   const { genus } = useDailyGenus();
   const reduced = usePrefersReducedMotion();
-  const section = useRef<HTMLElement>(null);
-  const [visible, setVisible] = useState(false);
-  useEffect(() => {
-    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting), { rootMargin: '100px' });
-    if (section.current) observer.observe(section.current);
-    return () => observer.disconnect();
-  }, []);
   const [view, setView] = useState<{
     genus: string;
     points: AtlasOccurrencePoint[];
@@ -52,6 +45,21 @@ export default function HomepageAtlasExperience() {
     return () => controller.abort();
   }, [genus, attempt]);
   const points = view.genus === genus ? view.points : [];
+  // The section heading can enter the viewport while the visitor is still
+  // studying photographs. Only initialize WebGL when the map itself is visible.
+  const surface = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(false);
+  const hasPoints = points.length > 0;
+  useEffect(() => {
+    const target = surface.current;
+    if (!target) {
+      setVisible(false);
+      return;
+    }
+    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting));
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [hasPoints]);
   const status = view.genus === genus ? view.status : 'loading';
   let summary = 'Loading occurrence records…';
   if (status === 'unavailable') summary = 'The public Atlas could not load occurrence records.';
@@ -63,12 +71,12 @@ export default function HomepageAtlasExperience() {
   }
   const point = points.find(item => item.id === selected);
   const href = featuredTaxonAtlasHref(genus);
-  return <section ref={section} className="recovery-atlas" id="living-atlas" aria-labelledby="atlas-heading"><div className="recovery-width">
+  return <section className="recovery-atlas" id="living-atlas" aria-labelledby="atlas-heading"><div className="recovery-width">
     <div className="recovery-section-heading"><div><p className="recovery-kicker">Follow the same genus into the world</p><h2 id="atlas-heading">The Living Atlas</h2></div><Link to={href}>Open the Atlas workspace ↗</Link></div>
     <div className={points.length ? "recovery-atlas-layout" : undefined}>{points.length > 0 && <div className="recovery-atlas-instrument">
       <div className="recovery-controls" role="group" aria-label="Atlas view"><button aria-pressed={mode === 'globe'} onClick={() => setMode('globe')}>Globe</button><button aria-pressed={mode === 'map'} onClick={() => setMode('map')}>2D map</button>
         {mode === 'globe' && !globeUnavailable && <button disabled={reduced} aria-pressed={rotate && !reduced} onClick={() => setRotate(value => !value)}>{rotate && !reduced ? 'Stop rotation' : 'Rotate globe'}</button>}</div>
-      <div className="recovery-map-surface">{mode === 'globe' ? globeUnavailable ? <p className="recovery-globe-fallback" role="status">This device could not display the globe. Use the 2D map or record list.</p> : visible ? <GlobeBoundary onUnavailable={() => setGlobeUnavailable(true)}><Suspense fallback={<p className="recovery-globe-fallback">Preparing the globe…</p>}>
+      <div ref={surface} className="recovery-map-surface">{mode === 'globe' ? globeUnavailable ? <p className="recovery-globe-fallback" role="status">This device could not display the globe. Use the 2D map or record list.</p> : visible ? <GlobeBoundary onUnavailable={() => setGlobeUnavailable(true)}><Suspense fallback={<p className="recovery-globe-fallback">Preparing the globe…</p>}>
         <AtlasGlobe marks={points.map(item => ({ id: item.id, lat: item.lat, lng: item.lng, radius: 0.6, color: item.id === selected ? selectedRecordColor : globeRecordColor }))}
           focus={point ? { lat: point.lat, lng: point.lng, distance: 230 } : null} autoRotate={rotate && !reduced} onSelect={setSelected} onUnavailable={() => setGlobeUnavailable(true)} />
       </Suspense></GlobeBoundary> : null : <AtlasMiniMap points={points} pointColor={mapRecordColor} title={`${genus} · returned occurrence records`} atlasHref={href} cap={500} />}</div>

@@ -18,7 +18,10 @@
  *     check that precedes it.
  */
 
+type EdgeReference = { edge: number; citation: string | null; doi: string | null };
+
 export type EvidenceItem = {
+  references?: EdgeReference[];
   text: string;
   detail: string | null;
   /** Only ever shown as text, except a DOI that passes `doiHref`. */
@@ -196,15 +199,36 @@ function all<T>(values: unknown, each: (value: unknown) => T | null): T[] | null
   return out;
 }
 
+// A group may omit withheld sources. Bind only the projected subset, never
+// zip it to edge_ids by position or spread a shared citation across the group.
+function edgeReferences(raw: Record<string, unknown>): EdgeReference[] | null {
+  const edges = raw.edge_ids;
+  if (!Array.isArray(edges) || !edges.length || !edges.every(id => Number.isSafeInteger(id) && id > 0)) return null;
+  const remaining = new Set(edges);
+  if (remaining.size !== edges.length) return null;
+  return all<EdgeReference>(raw.source_references, ref => {
+    if (!isRecord(ref) || typeof ref.kg_edge_id !== "number" || !remaining.delete(ref.kg_edge_id)) return null;
+    if (ref.citation_text_withheld !== undefined && ref.citation_text_withheld !== false) return null;
+    if (ref.citation_text != null && typeof ref.citation_text !== "string") return null;
+    if (ref.doi != null && typeof ref.doi !== "string") return null;
+    const citation = str(ref.citation_text);
+    const doi = str(ref.doi);
+    return citation || doi ? { edge: ref.kg_edge_id, citation, doi } : null;
+  });
+}
+
 function relationshipItem(value: unknown): EvidenceItem | null {
   if (!isRecord(value)) return null;
+  const hasProjectedReferences = "source_references" in value;
+  const isMultiEdgeGroup = Array.isArray(value.edge_ids) && value.edge_ids.length > 1;
+  const refs = hasProjectedReferences ? edgeReferences(value) : isMultiEdgeGroup ? [] : undefined;
+  if (refs === null) return null;
   const citation = value.citation_text;
   if (citation !== undefined && citation !== null && typeof citation !== "string") return null;
   const doi = value.doi;
   if (doi !== undefined && doi !== null && typeof doi !== "string") return null;
   return item(str(value.statement), {
-    citation: str(citation),
-    doi: str(doi),
+    ...(refs === undefined ? { citation: str(citation), doi: str(doi) } : { references: refs }),
     state: str(value.state),
     review: str(value.review_state_plain),
     detail: str(value.partner),
@@ -843,6 +867,13 @@ function statementsOnlySection(kind: "mycorrhiza" | "host_pathogen", raw: unknow
     if (!isRecord(value)) return null;
     const doi = value.doi;
     if (doi !== undefined && doi !== null && typeof doi !== "string") return null;
+    if ("source_references" in value) {
+      const refs = Array.isArray(value.source_references) && value.source_references.length === 0
+        ? []
+        : edgeReferences({ ...value, edge_ids: value.kg_edge_ids });
+      if (refs === null) return null;
+      return item(str(value.statement), { references: refs, detail: str(value.partner), state: str(value.class) });
+    }
     return item(str(value.statement), { doi: str(doi), detail: str(value.partner), state: str(value.class) });
   });
   if (items === null) return { unreadable: true, kind };
@@ -926,6 +957,22 @@ function optionalStrings(value: unknown): { list: string[]; unreadable: boolean 
   return list === null ? { list: [], unreadable: true } : { list, unreadable: false };
 }
 
+// A causal question can be unsupported even when visits were retrieved.
+// Only carry a backend abstention bound to this same resolved subject.
+function abstention(raw: Record<string, unknown>): string | null {
+  const view = raw.reasoning;
+  if (raw.status !== "available" || !isRecord(view) || view.schema !== "oc.calyx-reasoning-view.v1"
+    || view.is_reviewed_conclusion !== false || !Array.isArray(view.identity) || view.identity.length !== 1
+    || !Array.isArray(view.steps)) return null;
+  const subject = view.identity[0];
+  if (!isRecord(subject) || subject.resolution !== "RESOLVED" || !str(raw.canonical_key)
+    || !str(raw.species) || !Number.isSafeInteger(raw.kg_node_id)
+    || subject.canonical_key !== raw.canonical_key || subject.species !== raw.species
+    || subject.kg_node_id !== raw.kg_node_id) return null;
+  const last = view.steps[view.steps.length - 1];
+  return isRecord(last) && last.label === "NOT_SUPPORTED" ? str(last.text) : null;
+}
+
 /** Read the structured parts of a block whose status and schema `readScientificEvidence` has already accepted. */
 export function readStructuredEvidence(raw: unknown): StructuredEvidence | null {
   if (!isRecord(raw)) return null;
@@ -934,6 +981,8 @@ export function readStructuredEvidence(raw: unknown): StructuredEvidence | null 
   const alsoAsked = optionalStrings(raw.also_asked);
   // A sentence that says part of the turn was not read must be visible; `also_asked` often repeats a notice.
   const notices = { list: [...noticesOnly.list, ...alsoAsked.list.filter((line) => !noticesOnly.list.includes(line))], unreadable: noticesOnly.unreadable || alsoAsked.unreadable };
+  const limit = abstention(raw);
+  if (limit && !notices.list.includes(limit)) notices.list.push(limit);
   const heldWithoutList = str(raw.held_without_list);
   const comparisonRaw = raw.comparison;
   let comparison: string[] = [];

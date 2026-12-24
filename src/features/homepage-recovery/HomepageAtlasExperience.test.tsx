@@ -137,3 +137,20 @@ it.each([
   expect(point.lat).toBeCloseTo(Number(lat), 8);
   expect(point.lng).toBeCloseTo(Number(lng), 8);
 });
+
+it('waits for the map surface before loading WebGL and disconnects on exit', async () => {
+  const observe = vi.fn();
+  const disconnect = vi.fn();
+  vi.stubGlobal('IntersectionObserver', class {
+    observe = observe;
+    disconnect = disconnect;
+  });
+  vi.stubGlobal('fetch', vi.fn(async () => response({ items: [occurrence(1)] })));
+  await render();
+  const surface = host.querySelector('.recovery-map-surface');
+  expect(surface).not.toBeNull();
+  expect(observe).toHaveBeenCalledWith(surface);
+  expect(surface?.childElementCount).toBe(0);
+  act(() => root.render(null));
+  expect(disconnect).toHaveBeenCalledOnce();
+});
