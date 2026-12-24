@@ -448,6 +448,15 @@ interface PublicOccurrencePage {
 }
 
 /**
+ * The live feed files the genus in lower case ("vanilla"). A genus name is always written with a
+ * capital, and species filters, record cards and dossier links compare or show "Genus epithet".
+ * Only the first letter changes; a leading hybrid sign is kept.
+ */
+function capitalisedGenus(genus: string | null | undefined): string | null {
+  return genus?.replace(/^([×\s]*)(\p{Ll})/u, (_, lead: string, first: string) => lead + first.toUpperCase()) ?? null;
+}
+
+/**
  * Map one public item to the internal row shape. lat/lng are the CELL CENTRE
  * the server computed; locality, habitat text and coordinate uncertainty are
  * never present because the server never sends them.
@@ -459,7 +468,7 @@ function publicItemToRow(item: PublicOccurrenceItem): AtlasOccurrenceRow | null 
     id: String(item.id),
     scientific_name: item.scientific_name ?? [item.genus, item.species].filter(Boolean).join(' '),
     accepted_name: item.accepted_name ?? null,
-    genus: item.genus ?? null,
+    genus: capitalisedGenus(item.genus),
     species: item.species ?? null,
     lat: loc.cell_lat,
     lng: loc.cell_lng,
