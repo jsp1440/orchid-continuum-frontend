@@ -10,6 +10,7 @@ import {
   type DossierSubjectResolution,
 } from '@/lib/speciesDossier';
 import { publicKnowledgeGraphHref } from '@/lib/knowledgeGraph';
+import { dossierRecordNumber, openedDossierRecord } from '@/lib/openedDossierRecord';
 
 /**
  * The supporting evidence for a species Calyx was opened on, read without a
@@ -25,8 +26,7 @@ import { publicKnowledgeGraphHref } from '@/lib/knowledgeGraph';
  */
 /** The Featured Genus tile form: the name, plus the dossier id as a candidate the page confirms. */
 function dossierHref(identity: { taxon_id: string; accepted_name: string }): string {
-  const pageId = String(identity.taxon_id).replace(/^calyx:/, '');
-  return speciesPageHrefForMedia(identity.accepted_name, /^\d+$/.test(pageId) ? pageId : null);
+  return speciesPageHrefForMedia(identity.accepted_name, dossierRecordNumber(identity.taxon_id));
 }
 
 export default function SpeciesArrivalEvidence({ taxon }: { taxon: string }) {
@@ -39,9 +39,11 @@ export default function SpeciesArrivalEvidence({ taxon }: { taxon: string }) {
       try {
         // A name-addressed read, exactly as the dossier page performs it for
         // `/species/<name>?name=<name>`: the route read is by name, and the
-        // resolver decides when that is not an id.
+        // resolver decides when that is not an id. When this visitor already
+        // opened one record of this name, that record is read first; it is
+        // still refused unless it is this exact species.
         const { resolution } = await resolveDossierForSubjectOutcome(
-          taxon,
+          openedDossierRecord(taxon) ?? taxon,
           taxon,
           { fetchDossier: fetchSpeciesDossier, resolveSpecies: resolveFederatedSpecies },
           controller.signal,
@@ -55,6 +57,9 @@ export default function SpeciesArrivalEvidence({ taxon }: { taxon: string }) {
   }, [taxon, attempt]);
 
   const resolution = state?.taxon === taxon ? state.resolution : null;
+  // Said on the page, so the visitor sees that their own choice picked the record.
+  const readRecord = resolution?.state === 'resolved' ? dossierRecordNumber(resolution.dossier.identity.taxon_id) : null;
+  const visitorsRecord = readRecord !== null && readRecord === openedDossierRecord(taxon) ? readRecord : null;
   const genus = taxon.split(' ', 1)[0];
   const graphHref = publicKnowledgeGraphHref(genus);
   const retry = () => {
@@ -88,6 +93,11 @@ export default function SpeciesArrivalEvidence({ taxon }: { taxon: string }) {
               >
                 Open the Species Dossier for {resolution.dossier.identity.accepted_name}
               </Link>
+              {visitorsRecord ? (
+                <span data-testid="calyx-species-evidence-opened-record">
+                  {' '}— the record you opened in this tab, canonical taxon {visitorsRecord}.
+                </span>
+              ) : null}
             </p>
             <EvidenceManifestPanel dossier={resolution.dossier} />
             {graphHref ? (
@@ -109,7 +119,10 @@ export default function SpeciesArrivalEvidence({ taxon }: { taxon: string }) {
             kind="withheld"
             testId="calyx-species-evidence-ambiguous"
             detail="More than one taxon carries this name. No evidence is shown until the species is chosen on its dossier."
-            actions={[{ label: 'Search species', to: `/species?genus=${encodeURIComponent(genus)}` }]}
+            actions={[
+              { label: 'Choose on the Species Dossier', to: speciesPageHrefForMedia(taxon, null) },
+              { label: 'Search species', to: `/species?genus=${encodeURIComponent(genus)}` },
+            ]}
           />
         ) : resolution.state === 'unconfirmed' ? (
           <JourneyState

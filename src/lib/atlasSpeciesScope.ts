@@ -1,5 +1,5 @@
 import type { AtlasFilterState } from '@/lib/orchidContinuum';
-import { speciesPageHref } from '@/lib/speciesDossier';
+import { speciesPageHrefForMedia } from '@/lib/speciesDossier';
 import { resolveSpeciesDossierCanonicalSubject } from '@/lib/speciesDossierAtlasNavigation';
 import {
   ATLAS_SPECIES_CALYX_ORIGIN,
@@ -85,10 +85,11 @@ export function atlasSpeciesCalyxHref(scope: AtlasSpeciesScope): string | null {
 /**
  * Back to the species' dossier. The Atlas holds no dossier id, so the link is
  * addressed by name and carries the name, which the dossier page resolves and
- * confirms (the same form the Featured Genus tiles use).
+ * confirms (the same form the Featured Genus tiles use). A record this visitor
+ * already opened for the species may be passed as the candidate to confirm.
  */
-export function atlasSpeciesDossierHref(scope: AtlasSpeciesScope): string {
-  return speciesPageHref(scope.taxon, scope.taxon);
+export function atlasSpeciesDossierHref(scope: AtlasSpeciesScope, openedRecord: string | null = null): string {
+  return speciesPageHrefForMedia(scope.taxon, openedRecord);
 }
 
 /**

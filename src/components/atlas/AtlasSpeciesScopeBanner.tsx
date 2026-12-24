@@ -5,6 +5,7 @@ import {
   summarizeScopedCells,
   type AtlasSpeciesScope,
 } from '@/lib/atlasSpeciesScope';
+import { openedDossierRecord } from '@/lib/openedDossierRecord';
 
 export type AtlasScopeLoad = 'loading' | 'ok' | 'partial' | 'failed';
 
@@ -27,7 +28,7 @@ export default function AtlasSpeciesScopeBanner({
 }) {
   const summary = summarizeScopedCells(points);
   const calyxHref = atlasSpeciesCalyxHref(scope);
-  const dossierHref = atlasSpeciesDossierHref(scope);
+  const dossierHref = atlasSpeciesDossierHref(scope, openedDossierRecord(scope.taxon));
 
   let state: 'loading' | 'unavailable' | 'none_in_records_read' | 'present';
   if (load === 'loading') state = 'loading';

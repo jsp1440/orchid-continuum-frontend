@@ -45,6 +45,7 @@ import { speciesDossierContinuumActions } from '@/lib/speciesDossierContinuumNav
 import SpeciesPhotoGallery from '@/features/species-gallery/SpeciesPhotoGallery';
 import JourneyState from '@/components/journey/JourneyState';
 import '@/components/journey/journey-state.css';
+import { recordOpenedDossier } from '@/lib/openedDossierRecord';
 import { dossierNameStanding } from '@/lib/dossierNameStanding';
 import EvidenceManifestPanel from '@/features/species-gallery/EvidenceManifestPanel';
 
@@ -355,6 +356,12 @@ const SpeciesDossier: React.FC = () => {
     // runDossierResolution reads only the route values listed here.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [taxonomyId, linkedName, dossierCandidate]);
+
+  // The Atlas and Calyx links carry only the species name. Remember which record
+  // is on screen, so a name held by several records is not asked about again.
+  useEffect(() => {
+    if (dossier) recordOpenedDossier(dossier.identity);
+  }, [dossier]);
 
   // "Try again" on the dossier: re-run only the dossier resolution for this
   // route, reusing the public record already read. The public record, the
