@@ -7,6 +7,7 @@ import { ResupinateComparison, ResupinationSequence } from './Schematics';
 import { RecoveredScientificSections } from './RecoveredScientificSections';
 import { LiteratureEvidence } from './LiteratureEvidence';
 import { VisionEvidenceSummary } from './VisionEvidenceSummary';
+import { VelamenEvidence } from './VelamenEvidence';
 import { Disclosure, MaturityChecklist, PendingNote, SectionHeading } from './ui';
 import { getLastSource } from '@/lib/lexiconService';
 import { CalyxAdaptiveWorkspace } from '@/features/calyx-workspace/CalyxAdaptiveWorkspace';
@@ -76,6 +77,8 @@ export const EntryView: React.FC<{ entry: LexiconEntry; onOpen: (slug: string) =
                 ) : null}
               </div>
             </section>
+
+            <VelamenEvidence conceptSlug={entry.slug} />
 
             {isResupination ? (
               <section className="rounded-sm border border-stone-200 bg-white p-6">
