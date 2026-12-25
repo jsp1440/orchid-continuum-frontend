@@ -103,38 +103,6 @@ function censusPending(opts: {
   };
 }
 
-/** A capability/module confirmed absent by direct evidence (e.g. a route that renders a stub page). */
-function confirmedMissing(opts: {
-  parentId: string;
-  name: string;
-  evidence: Evidence[];
-  nextAction: string;
-  lane?: ExecutionLane;
-  idHint: string;
-}): CompletionNode {
-  return {
-    id: nextId(opts.idHint),
-    parentId: opts.parentId,
-    name: opts.name,
-    type: 'capability',
-    status: 'MISSING',
-    threeLevels: { codeComplete: 'NOT_MET', integratedComplete: 'NOT_MET', productComplete: 'NOT_MET' },
-    lane: opts.lane,
-    gateScores: {
-      architectureContracts: null,
-      implementationPresent: 0,
-      integrationCanonicalBranch: null,
-      scientificProvenanceSecurity: null,
-      browserEndToEnd: null,
-      deployedOperational: null,
-    },
-    evidence: opts.evidence,
-    nextAction: opts.nextAction,
-    lastUpdated: CENSUS_DATE,
-    children: [],
-  };
-}
-
 function branch(opts: {
   id: string;
   parentId: string | null;
@@ -160,6 +128,20 @@ function branch(opts: {
   draft.status = rollupStatus(draft);
   draft.threeLevels = rollupThreeLevels(children);
   return draft;
+}
+
+// Product/federation owner priority (2026-12-09). Track bounded acceptance leaves,
+ // not PR counts. Unknown gates remain unscored until independently verified.
+function priorityAcceptance(parentId: string, id: string, name: string, lane: ExecutionLane, issue: string, note: string, nextAction: string): CompletionNode {
+  return {
+    id, parentId, name, type: 'acceptance_gate', status: 'UNKNOWN',
+    threeLevels: { codeComplete: 'UNKNOWN', integratedComplete: 'UNKNOWN', productComplete: 'UNKNOWN' },
+    lane, priority: 10, evidence: [{ kind: 'issue', ref: issue, note }],
+    // Cross-repository issue numbers must not become local executable issue leases.
+    issues: issue.startsWith('jsp1440/orchid-continuum-frontend#') ? [issue.slice(issue.indexOf('#'))] : [],
+    nextAction, lastUpdated: '2026-12-09T00:00:00.000Z',
+    children: [],
+  };
 }
 
 // ─── Species Dossier / Federation ──────────────────────────────────────────
@@ -828,36 +810,20 @@ const productionReleaseDomain = branch({
 ]);
 
 // ─── Orchid Buying Companion ────────────────────────────────────────────────
-// Real evidence: grep -ri "buying.companion|BuyingCompanion" across src/ this
-// pass returns nothing — no route, page, or component. Recorded as confirmed
-// MISSING (not census-pending) because absence was directly verified, not
-// assumed from silence.
-
+// Retain the prior generated ID and counter position for existing references.
+const buyingCompanionIdentityId = nextId('cap-buying-companion');
 const buyingCompanionDomain = branch({
-  id: 'domain-buying-companion',
-  parentId: 'portfolio-orchid-continuum',
-  name: 'Orchid Buying Companion',
-  type: 'domain',
-  nextAction: 'Confirm with the owner whether this module has a canonical name elsewhere in the Brain before building — no matching code exists in this repository.',
+  id: 'domain-buying-companion', parentId: 'portfolio-orchid-continuum',
+  name: 'Orchid Buying Companion', type: 'domain',
+  nextAction: 'Permanent product priority: complete the real mobile shopping-to-collection journey.',
 }, [
   branch({
-    id: 'module-buying-companion-core',
-    parentId: 'domain-buying-companion',
-    name: 'Orchid Buying Companion core',
-    type: 'module',
-    nextAction: 'See child capability.',
+    id: 'module-buying-companion-core', parentId: 'domain-buying-companion',
+    name: 'Orchid Buying Companion core', type: 'module', nextAction: 'See acceptance gates.',
   }, [
-    confirmedMissing({
-      idHint: 'cap-buying-companion',
-      parentId: 'module-buying-companion-core',
-      name: 'Orchid Buying Companion (any form)',
-      evidence: [
-        { kind: 'file', ref: 'src/App.tsx', note: 'Route table grepped for "buying" and "companion" — no match.' },
-        { kind: 'file', ref: 'src/pages/', note: 'grep -ri "buying.companion|BuyingCompanion" across src/ this pass returns zero files.' },
-      ],
-      nextAction: 'Owner: confirm intended scope/name for this module before any implementation begins — building against an unconfirmed name would risk an overlapping lineage.',
-      lane: 'PRODUCT_COMPLETION',
-    }),
+    priorityAcceptance('module-buying-companion-core', buyingCompanionIdentityId, 'Vendor QR/name resolution and licensed flower photographs', 'PRODUCT_COMPLETION', 'jsp1440/orchid-calyx-backend#1003', 'Existing canonical taxon and media contracts; current combined journey unverified.', 'Resolve species/hybrid with explicit uncertainty and display attributed licensed images.'),
+    priorityAcceptance('module-buying-companion-core', 'gate-buying-growmatch', 'GrowMatch against private growing spaces', 'PRODUCT_COMPLETION', 'jsp1440/orchid-continuum-frontend#243', 'Historical FE #400 merged; BE #1163 closed unmerged. Current integration not established.', 'Recover canonical requirements comparison; test compatible, incompatible, stale and insufficient evidence cases.'),
+    priorityAcceptance('module-buying-companion-core', 'gate-buying-acquisition', 'Candidate to Conservatory accession and QR round trip', 'PRODUCT_COMPLETION', 'jsp1440/orchid-calyx-backend#1003', 'Existing Conservatory identity foundation; no verified complete handoff.', 'Run real non-production phone/iPad journey with persistence and QR rescan.'),
   ]),
 ]);
 
@@ -2116,6 +2082,38 @@ const educationShowManagementDomain = branch({
   ]),
 ]);
 
+// ─── Society products / governed federation intake ──────────────────────────
+const societyProductsDomain = branch({
+  id: 'domain-society-products', parentId: 'portfolio-orchid-continuum',
+  name: 'Calyx Show Management, Judge, CRM & Volunteers', type: 'domain',
+  nextAction: 'Permanent parallel product lane; prove a synthetic show and two isolated societies before commercial pilot.',
+}, [
+  ...[
+    ['show-management', 'Show Management', 'jsp1440/orchid-calyx-backend#473', 'Show and show-day routers mounted; end-to-end organizer flow unverified.', 'Create show, register exhibitors and entries, print QR tags, export human-approved results.'],
+    ['judging', 'Calyx Judge', 'jsp1440/orchid-calyx-backend#1704', 'BE #1704 owner-gated with failed CI/conflicts; FE #895 depends on final contract.', 'Repair credential console and blind judging; verify scorecards, lock, assignment isolation and human awards.'],
+    ['society-crm', 'Society CRM', 'jsp1440/orchid-continuum-frontend#871', 'BE #2530 merged; 27 hosted workflows passed; feature flag and migrations remain activation gates.', 'Exercise two synthetic tenants, offline dues and member portal; retain isolation and audit.'],
+    ['volunteer-management', 'Volunteer Management', 'jsp1440/orchid-calyx-backend#473', 'Mounted volunteer_ops routes include shifts, assignments, check-in, spreadsheet and printable export.', 'Prove scheduling, capacity/conflicts, check-in and privacy-safe reports through actual UI.'],
+  ].map(([key, name, issue, note, action]) => branch({
+    id: 'module-product-' + key, parentId: 'domain-society-products', name, type: 'module', nextAction: action,
+  }, [priorityAcceptance('module-product-' + key, 'gate-product-' + key, name + ' acceptance journey', 'PRODUCT_COMPLETION', issue, note, action)])),
+]);
+
+const federationIntakeDomain = branch({
+  id: 'domain-federation-intake', parentId: 'portfolio-orchid-continuum',
+  name: 'Source Federation / KG-ready evidence', type: 'domain',
+  nextAction: 'Parallel source preparation, independent of production graph publication; reuse the canonical federation contracts.',
+}, [
+  branch({ id: 'module-federation-preparation', parentId: 'domain-federation-intake', name: 'Source acquisition and normalization', type: 'module', nextAction: 'Prepare sources in bounded resumable batches.' }, [
+    priorityAcceptance('module-federation-preparation', 'gate-federation-source-registry', 'Source registry, rights and bounded sample', 'SCIENTIFIC_DATA_COMPLETION', 'jsp1440/orchid-calyx-backend#2359', 'Existing source census; no complete verified registry asserted.', 'Record official endpoints, identifiers, licenses, source dates, hashes and sample receipts.'),
+    priorityAcceptance('module-federation-preparation', 'gate-federation-acquisition-cache', 'Fetch-once acquisition ledger', 'SCIENTIFIC_DATA_COMPLETION', 'jsp1440/orchid-calyx-backend#1692', 'Existing ledger contract; current completion unknown.', 'Prove duplicate acquisition coalescing, cache hits, checkpoint and cost receipts.'),
+    priorityAcceptance('module-federation-preparation', 'gate-federation-normalization', 'Normalized taxon-linked evidence with quarantine', 'SCIENTIFIC_DATA_COMPLETION', 'jsp1440/Orchid-Continuum-Brain#170', 'World Plants canonical; external mappings are evidence, not activation.', 'Map source IDs and typed predicates; preserve licensing, observed/inferred status and sensitive-locality rules; quarantine unresolved identities.'),
+  ]),
+  branch({ id: 'module-federation-publication', parentId: 'domain-federation-intake', name: 'Graph candidate and Calyx retrieval', type: 'module', nextAction: 'Keep candidate preparation separate from graph publication.' }, [
+    priorityAcceptance('module-federation-publication', 'gate-federation-kg-candidates', 'Validated graph-ready candidate batches', 'SCIENTIFIC_DATA_COMPLETION', 'jsp1440/orchid-calyx-backend#2633', 'Production activation remains separately governed.', 'Validate schema, deduplication, provenance and lineage; stage candidate manifests without publishing.'),
+    priorityAcceptance('module-federation-publication', 'gate-federation-calyx-retrieval', 'Federated evidence retrieval and reviewed KG connection', 'INTEGRATION_COMPLETION', 'jsp1440/orchid-calyx-backend#2361', 'Existing EOL pilot; no current end-to-end proof asserted.', 'Prove a traceable cross-source answer and independent review; no production activation without approval.'),
+  ]),
+]);
+
 // ─── Root ───────────────────────────────────────────────────────────────────
 
 export const COMPLETION_GRAPH: CompletionNode = branch({
@@ -2141,6 +2139,8 @@ export const COMPLETION_GRAPH: CompletionNode = branch({
   lexiconDomain,
   homepageDomain,
   educationShowManagementDomain,
+  societyProductsDomain,
+  federationIntakeDomain,
   buildJourneyContinuityDomain(branch),
   researchStationDomain,
   ecologicalRelationshipsDomain,
