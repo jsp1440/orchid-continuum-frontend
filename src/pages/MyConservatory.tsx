@@ -23,6 +23,14 @@ import {
   ConservatoryReadinessPage,
   useConservatoryReadiness,
 } from "@/components/conservatory/ConservatoryReadiness";
+import {
+  GROWMATCH_DEMO,
+  GrowMatchDemo,
+  ScanEntry,
+  VENDOR_DEMO,
+  VendorLabelDemo,
+  VendorScanResult,
+} from "@/features/product-demos/ConservatoryDemos";
 
 const API_BASE = (import.meta.env.VITE_CALYX_API_URL || "").replace(/\/$/, "");
 
@@ -321,7 +329,7 @@ function useApi() {
 function Shell({ children }: { children: React.ReactNode }) {
   return <div className="min-h-screen bg-background text-foreground">
     <style>{`@media print { body * { visibility: hidden !important; } .print-zone, .print-zone * { visibility: visible !important; } .print-zone { position: absolute; inset: 0; background: white; color: black; padding: 0.25in; } .no-print { display: none !important; } .plant-label { break-inside: avoid; page-break-inside: avoid; } }`}</style>
-    <header className="no-print border-b bg-card"><div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-5"><div><p className="text-xs font-semibold uppercase tracking-[0.22em] text-muted-foreground">Orchid Continuum</p><h1 className="text-2xl font-semibold">My Conservatory</h1></div><nav className="flex flex-wrap gap-2 text-sm"><Link className="rounded-md px-3 py-2 hover:bg-muted" to="/conservatory">Dashboard</Link><Link className="rounded-md px-3 py-2 hover:bg-muted" to="/conservatory/plants">My Plants</Link><Link className="rounded-md px-3 py-2 hover:bg-muted" to="/conservatory/locations">Locations</Link><Link className="rounded-md px-3 py-2 hover:bg-muted" to="/conservatory/review">Review</Link><Link className="rounded-md px-3 py-2 hover:bg-muted" to="/conservatory/could-i-grow-this">Could I grow this?</Link><Link className="rounded-md px-3 py-2 hover:bg-muted" to="/conservatory/labels">Print Labels</Link><Link className="rounded-md px-3 py-2 hover:bg-muted" to="/conservatory/readiness">Readiness</Link><Link className="rounded-md bg-primary px-3 py-2 text-primary-foreground" to="/conservatory/plants/new">Add Plant</Link></nav></div></header>
+    <header className="no-print border-b bg-card"><div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-5"><div><p className="text-xs font-semibold uppercase tracking-[0.22em] text-muted-foreground">Orchid Continuum</p><h1 className="text-2xl font-semibold">My Conservatory</h1></div><nav className="flex flex-wrap gap-2 text-sm"><Link className="rounded-md px-3 py-2 hover:bg-muted" to="/conservatory">Dashboard</Link><Link className="rounded-md px-3 py-2 hover:bg-muted" to="/conservatory/plants">My Plants</Link><Link className="rounded-md px-3 py-2 hover:bg-muted" to="/conservatory/locations">Locations</Link><Link className="rounded-md px-3 py-2 hover:bg-muted" to="/conservatory/review">Review</Link><Link className="rounded-md px-3 py-2 hover:bg-muted" to="/conservatory/could-i-grow-this">Could I grow this?</Link><Link className="rounded-md px-3 py-2 hover:bg-muted" to="/conservatory/labels">Print Labels</Link><Link className="rounded-md px-3 py-2 hover:bg-muted" to="/conservatory/scan">Scan a label</Link><Link className="rounded-md px-3 py-2 hover:bg-muted" to="/conservatory/readiness">Readiness</Link><Link className="rounded-md bg-primary px-3 py-2 text-primary-foreground" to="/conservatory/plants/new">Add Plant</Link></nav></div></header>
     <main className="mx-auto max-w-7xl px-4 py-8">{children}</main>
   </div>;
 }
@@ -2832,6 +2840,9 @@ function TaxonPlacementSearchPage() {
       Compare what your locations actually measure against published requirements for a
       species you are thinking of buying.
     </p>
+    <p className="mt-2 text-sm" data-testid="growmatch-demo-link">
+      <Link className="underline" to="/conservatory/could-i-grow-this?demo=growmatch">Try Orchid GrowMatch on synthetic data</Link>
+    </p>
 
     <form className="mt-6 flex flex-wrap gap-3" onSubmit={submit} data-testid="taxon-search-form">
       <input className="min-w-[18rem] flex-1 rounded-md border bg-background px-3 py-2"
@@ -2914,8 +2925,16 @@ function TaxonPlacementSearchPage() {
 export default function MyConservatory() {
   const location = useLocation();
   const path = location.pathname.replace(/\/$/, "");
+  // Synthetic demo modes of existing pages (#1003). They are selected by query
+  // flag on the same routes and never call the API.
+  const demo = new URLSearchParams(location.search).get("demo");
   let content: React.ReactNode = <Dashboard />;
-  if (path === "/conservatory/plants") content = <PlantList />;
+  if (path === "/conservatory/labels" && demo === VENDOR_DEMO) content = <VendorLabelDemo />;
+  else if (path === "/conservatory/scan") content = <ScanEntry demo={demo === VENDOR_DEMO} />;
+  else if (path === "/conservatory/could-i-grow-this" && demo === GROWMATCH_DEMO) {
+    content = <GrowMatchDemo initialProfile={new URLSearchParams(location.search).get("profile")} />;
+  }
+  else if (path === "/conservatory/plants") content = <PlantList />;
   else if (path === "/conservatory/plants/new") content = <AddPlant />;
   else if (path === "/conservatory/labels") content = <Labels />;
   else if (path === "/conservatory/locations") content = <Locations />;
@@ -2929,6 +2948,7 @@ export default function MyConservatory() {
     // The identifier is matched greedily: a scanned tag may itself be a URL,
     // so the remainder of the path is the identity and must not be truncated
     // at its first slash.
+    else if (scanMatch && demo === VENDOR_DEMO) content = <VendorScanResult identifier={decodeURIComponent(scanMatch[1])} />;
     else if (scanMatch) content = <Scan identifier={decodeURIComponent(scanMatch[1])} />;
   }
   return <Shell>{content}</Shell>;
