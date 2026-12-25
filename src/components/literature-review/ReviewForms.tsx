@@ -2,13 +2,18 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import {
   CORRECTIONS,
   CORRECTION_LABELS,
+  EVIDENCE_CLASSES,
+  EVIDENCE_CLASS_LABELS,
+  EVIDENCE_CLASS_REASON_MIN,
   TEXT_FIELD_MAX,
   VERDICTS,
   VERDICT_LABELS,
   type CardItem,
   type CardSubmissionInput,
   type Correction,
+  type EvidenceClass,
   type PaperSubmissionInput,
+  enumLabel,
 } from "@/lib/literatureReviewApi";
 import type { SubmitState } from "./useReviewerIdentity";
 import { NOT_SURE_TEXT, paperDraftToInput, type CardDraft, type PaperDraft } from "./reviewDraftModel";
@@ -42,6 +47,21 @@ export function CardItemView({ item }: { item: CardItem }) {
       <dl className="mt-3 grid gap-1 text-xs text-white/55">
         {item.source_locator ? <div><dt className="inline">Where in the paper: </dt><dd className="inline">{item.source_locator}</dd></div> : null}
         {item.evidence_type ? <div><dt className="inline">Evidence type: </dt><dd className="inline">{item.evidence_type}</dd></div> : null}
+        <div data-testid="card-evidence-class">
+          <dt className="inline">Evidence class: </dt>
+          <dd className="inline">
+            {item.evidence_class ? (
+              <>
+                {enumLabel(EVIDENCE_CLASS_LABELS, item.evidence_class.value)}{" "}
+                <span className="text-white/40">
+                  (machine-assigned, not reviewed{item.evidence_class.basis ? `; ${item.evidence_class.basis}` : ""})
+                </span>
+              </>
+            ) : (
+              <span className="text-white/40">not classified</span>
+            )}
+          </dd>
+        </div>
         {item.input_note ? <div><dt className="inline">What the extractor read: </dt><dd className="inline">{item.input_note}</dd></div> : null}
         <div><dt className="inline">Paper: </dt><dd className="inline">{item.citation || item.paper_title} · DOI {item.doi}</dd></div>
       </dl>
@@ -54,24 +74,40 @@ export function CardReviewForm({
   onChange,
   onSubmit,
   state,
+  currentClass = null,
 }: {
   value: CardDraft;
   onChange: (next: CardDraft) => void;
   onSubmit: (input: CardSubmissionInput) => void;
   state: SubmitState;
+  /** The card's machine class (raw server value), so the same class is not offered as a correction. */
+  currentClass?: string | null;
 }) {
   const [touched, setTouched] = useState(false);
   const verdictMissing = value.verdict === "";
+  const classWanted = value.corrections.includes("evidence_class");
+  const toClass = value.evidence_class_to ?? "";
+  const classReason = (value.evidence_class_reason ?? "").trim();
+  const classProblem = !classWanted
+    ? null
+    : toClass === ""
+      ? "Choose the evidence class you propose."
+      : toClass === currentClass
+        ? "That is already the card's class; choose a different one or untick “Evidence class”."
+        : classReason.length < EVIDENCE_CLASS_REASON_MIN
+          ? `Say why the class should change (at least ${EVIDENCE_CLASS_REASON_MIN} characters).`
+          : null;
 
   function submit(event: FormEvent) {
     event.preventDefault();
     setTouched(true);
-    if (value.verdict === "") return;
+    if (value.verdict === "" || classProblem) return;
     onSubmit({
       verdict: value.verdict,
       corrections: value.corrections,
       explanation: value.explanation.trim(),
       source_citation: value.source_citation.trim(),
+      evidence_class_correction: classWanted && toClass !== "" ? { to_class: toClass, reason: classReason } : null,
     });
   }
 
@@ -109,6 +145,46 @@ export function CardReviewForm({
           ))}
         </div>
       </fieldset>
+
+      {classWanted ? (
+        <fieldset className="grid gap-2 rounded-xl border border-white/10 p-4" data-testid="evidence-class-correction">
+          <legend className="px-1 text-sm font-semibold text-white">Proposed evidence class</legend>
+          <p className="text-xs text-white/55">
+            Your proposal goes to a curator; it does not change the card. Only a curator decision records an accepted class.
+          </p>
+          <label className="grid gap-1 text-sm text-white">
+            Class
+            <select
+              className={fieldClass}
+              value={toClass}
+              onChange={(e) => onChange({ ...value, evidence_class_to: e.target.value as EvidenceClass | "" })}
+            >
+              <option value="">Choose a class</option>
+              {EVIDENCE_CLASSES.map((c) => (
+                <option key={c} value={c} disabled={c === currentClass}>
+                  {EVIDENCE_CLASS_LABELS[c]}
+                  {c === currentClass ? " (current)" : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="grid gap-1 text-sm text-white">
+            Why (required)
+            <textarea
+              className={fieldClass}
+              rows={3}
+              maxLength={TEXT_FIELD_MAX}
+              value={value.evidence_class_reason ?? ""}
+              onChange={(e) => onChange({ ...value, evidence_class_reason: e.target.value })}
+            />
+          </label>
+          {touched && classProblem ? (
+            <p role="alert" className="text-xs text-amber-200">
+              {classProblem}
+            </p>
+          ) : null}
+        </fieldset>
+      ) : null}
 
       <label className="grid gap-1 text-sm text-white">
         Explanation

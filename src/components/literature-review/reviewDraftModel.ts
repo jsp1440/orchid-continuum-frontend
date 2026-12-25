@@ -1,8 +1,23 @@
-import type { Correction, PaperSubmissionInput, Verdict } from "@/lib/literatureReviewApi";
+import type { Correction, EvidenceClass, PaperSubmissionInput, Verdict } from "@/lib/literatureReviewApi";
 
 /** Draft shapes for the review forms (kept out of the component file for fast refresh). */
-export type CardDraft = { verdict: Verdict | ""; corrections: Correction[]; explanation: string; source_citation: string };
-export const EMPTY_CARD_DRAFT: CardDraft = { verdict: "", corrections: [], explanation: "", source_citation: "" };
+export type CardDraft = {
+  verdict: Verdict | "";
+  corrections: Correction[];
+  explanation: string;
+  source_citation: string;
+  /** Optional so drafts saved before the evidence-class correction existed still load. */
+  evidence_class_to?: EvidenceClass | "";
+  evidence_class_reason?: string;
+};
+export const EMPTY_CARD_DRAFT: CardDraft = {
+  verdict: "",
+  corrections: [],
+  explanation: "",
+  source_citation: "",
+  evidence_class_to: "",
+  evidence_class_reason: "",
+};
 
 export type PaperDraft = {
   own_key_findings: string;

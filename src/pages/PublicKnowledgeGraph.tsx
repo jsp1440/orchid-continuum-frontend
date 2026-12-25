@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import Navbar from '@/components/orchid/Navbar';
 import Footer from '@/components/orchid/Footer';
 import DailyGenusGraphEvidence from '@/components/orchid/DailyGenusGraphEvidence';
+import { CALYX_BACKEND_BASE_URL } from '@/lib/backendConfig';
 
 const PublicTraversalExplorer = lazy(() => import('@/components/orchid/PublicTraversalExplorer'));
 
@@ -47,7 +48,7 @@ export default function PublicKnowledgeGraph() {
           <h2 className="font-serif text-2xl">Which fungi were studied with <i>Epidendrum secundum</i>?</h2>
           <p className="my-2 leading-relaxed">On 28 November 2026, a one-hop read of orchid taxon 8104 returned two fungal associations, <i>Ceratobasidium</i> and <i>Sebacina vermifera</i>. Graph edges 337340 and 337341 cite the same study of germination and seedling growth. They represent two associations from one source. Their scope is the study conditions.</p>
           <div className="flex flex-wrap gap-4 underline">
-            <a href="https://orchid-calyx-backend.onrender.com/api/knowledge-graph/taxon/8104?depth=1&amp;limit=12">Repeat the graph read (JSON)</a>
+            <a href={`${CALYX_BACKEND_BASE_URL}/api/knowledge-graph/taxon/8104?depth=1&limit=12`}>Repeat the graph read (JSON)</a>
             <a href="https://doi.org/10.1016/j.sajb.2019.06.029">Read the cited study</a>
             <Link to="/species/Epidendrum%20secundum">Open the species dossier</Link>
           </div>

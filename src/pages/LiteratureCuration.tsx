@@ -9,6 +9,9 @@ import {
   CORRECTION_LABELS,
   DECISIONS,
   DECISION_LABELS,
+  EVIDENCE_CLASSES,
+  EVIDENCE_CLASS_LABELS,
+  EVIDENCE_CLASS_REASON_MIN,
   LiteratureReviewError,
   VERDICTS,
   VERDICT_LABELS,
@@ -25,6 +28,7 @@ import {
   type CurationDecisionKind,
   type CurationQueueEntry,
   type CurationSubmission,
+  type EvidenceClass,
   type CuratorReviewer,
   type CuratorThresholds,
 } from "@/lib/literatureReviewApi";
@@ -60,6 +64,16 @@ function Answer({ s }: { s: CurationSubmission }) {
       {s.missed_findings ? <div><dt className="text-white/45">Missed findings</dt><dd className="whitespace-pre-wrap">{s.missed_findings}</dd></div> : null}
       {s.answer_changing_omissions ? (
         <div><dt className="text-white/45">Answer-changing omissions</dt><dd className="whitespace-pre-wrap">{s.answer_changing_omissions}</dd></div>
+      ) : null}
+      {s.evidence_class_correction ? (
+        <div data-testid="class-proposal">
+          <dt className="text-white/45">Proposed evidence class (reviewer proposal, not a decision)</dt>
+          <dd>
+            {s.evidence_class_correction.from ? `${enumLabel(EVIDENCE_CLASS_LABELS, s.evidence_class_correction.from)} → ` : ""}
+            <strong>{enumLabel(EVIDENCE_CLASS_LABELS, s.evidence_class_correction.to)}</strong>
+            <span className="block whitespace-pre-wrap text-white/60">{s.evidence_class_correction.reason}</span>
+          </dd>
+        </div>
       ) : null}
       {s.not_sure ? <div className="text-amber-200">Marked not sure overall</div> : null}
       {s.explanation ? <div><dt className="text-white/45">Explanation</dt><dd className="whitespace-pre-wrap">{s.explanation}</dd></div> : null}
@@ -110,22 +124,39 @@ function Verification({ s, onDone }: { s: CurationSubmission; onDone: () => void
 function DecisionForm({ entry, onDone }: { entry: CurationQueueEntry; onDone: () => void }) {
   const [decision, setDecision] = useState<CurationDecisionKind | "">("");
   const [note, setNote] = useState("");
+  const [evidenceClass, setEvidenceClass] = useState<EvidenceClass | "">("");
+  const [classReason, setClassReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const version = entry.current_item_version ?? entry.item.item_version;
   const considered = entry.submissions.filter((s) => s.item_version === version).map((s) => s.submission_id);
+  // The server accepts a curator class only on claim cards, with accept or modify, and with a reason.
+  const classAllowed = entry.item.kind === "card" && (decision === "accept" || decision === "modify");
+  const classProblem =
+    classAllowed && evidenceClass !== "" && classReason.trim().length < EVIDENCE_CLASS_REASON_MIN
+      ? `Give the reason for the class (at least ${EVIDENCE_CLASS_REASON_MIN} characters).`
+      : null;
   return (
     <form
       className="mt-3 grid gap-2 rounded-lg border border-white/10 p-3"
       onSubmit={async (e) => {
         e.preventDefault();
-        if (!decision) return;
+        if (!decision || classProblem) return;
         setBusy(true);
         setError(null);
         try {
-          await postCurationDecision({ item_id: entry.item.item_id, item_version: version, decision, note, submission_ids: considered });
+          await postCurationDecision({
+            item_id: entry.item.item_id,
+            item_version: version,
+            decision,
+            note,
+            submission_ids: considered,
+            ...(classAllowed && evidenceClass !== "" ? { evidence_class: evidenceClass, evidence_class_reason: classReason.trim() } : {}),
+          });
           setNote("");
           setDecision("");
+          setEvidenceClass("");
+          setClassReason("");
           onDone();
         } catch (cause) {
           setError(describeReviewFailure(cause));
@@ -144,10 +175,68 @@ function DecisionForm({ entry, onDone }: { entry: CurationQueueEntry; onDone: ()
         ))}
       </div>
       <textarea className={field} rows={2} placeholder="Note" value={note} onChange={(e) => setNote(e.target.value)} />
+      {classAllowed ? (
+        <div className="grid gap-1" data-testid="decision-evidence-class">
+          <label className="grid gap-1 text-[11px] text-white/70">
+            Accepted evidence class (optional)
+            <select className={field} value={evidenceClass} onChange={(e) => setEvidenceClass(e.target.value as EvidenceClass | "")}>
+              <option value="">No class recorded</option>
+              {EVIDENCE_CLASSES.map((c) => (
+                <option key={c} value={c}>
+                  {EVIDENCE_CLASS_LABELS[c]}
+                </option>
+              ))}
+            </select>
+          </label>
+          {evidenceClass !== "" ? (
+            <textarea className={field} rows={2} placeholder="Reason for the class (required)" value={classReason} onChange={(e) => setClassReason(e.target.value)} />
+          ) : null}
+          {classProblem ? <p role="alert" className="text-[11px] text-amber-200">{classProblem}</p> : null}
+        </div>
+      ) : null}
       <p className="text-[11px] text-white/45">Considers {considered.length} submission(s) on this version. No knowledge-graph record is written.</p>
-      <button type="submit" className={smallButton} disabled={!decision || busy}>Record decision</button>
+      <button type="submit" className={smallButton} disabled={!decision || busy || Boolean(classProblem)}>Record decision</button>
       {error ? <p role="alert" className="text-[11px] text-amber-200">{error}</p> : null}
     </form>
+  );
+}
+
+type HistoryEvent = { at: string; key: string; text: string };
+
+/** Every submission and decision on the item, oldest first. Nothing is edited in place, so this is the full history. */
+function RevisionHistory({ entry }: { entry: CurationQueueEntry }) {
+  const events: HistoryEvent[] = [
+    ...entry.submissions.map((s) => ({
+      at: s.submitted_at,
+      key: `s-${s.submission_id}`,
+      text:
+        `Review by ${s.reviewer_name || "a reviewer"} on version ${s.item_version}` +
+        (s.verdict !== null ? `: ${enumLabel(VERDICT_LABELS, s.verdict)}` : "") +
+        (s.evidence_class_correction ? ` · proposed class ${enumLabel(EVIDENCE_CLASS_LABELS, s.evidence_class_correction.to)}` : "") +
+        (s.supersedes_submission_id ? " · revises the reviewer's earlier answer" : ""),
+    })),
+    ...entry.decisions.map((d, i) => ({
+      at: d.decided_at,
+      key: `d-${d.decision_id ?? i}`,
+      text:
+        `Decision ${enumLabel(DECISION_LABELS, d.decision)} by ${d.curator_principal}` +
+        (d.item_version !== null ? ` on version ${d.item_version}` : "") +
+        (d.evidence_class ? ` · accepted class ${enumLabel(EVIDENCE_CLASS_LABELS, d.evidence_class)}: ${d.evidence_class_reason ?? ""}` : "") +
+        (d.note ? ` — ${d.note}` : ""),
+    })),
+  ].sort((a, b) => a.at.localeCompare(b.at));
+  if (!events.length) return null;
+  return (
+    <details className="mt-3 text-xs text-white/70" data-testid="revision-history">
+      <summary className="cursor-pointer text-white/80">Revision history ({events.length})</summary>
+      <ol className="mt-2 grid gap-1">
+        {events.map((e) => (
+          <li key={e.key}>
+            <span className="text-white/45">{e.at}</span> · {e.text}
+          </li>
+        ))}
+      </ol>
+    </details>
   );
 }
 
@@ -161,6 +250,14 @@ function QueueEntry({ entry, onChanged }: { entry: CurationQueueEntry; onChanged
       </p>
       <p className="mt-1 text-sm text-white">{item.kind === "card" ? item.claim : item.paper_title}</p>
       <p className="text-xs text-white/50">{item.citation} · DOI {item.doi}</p>
+      {item.kind === "card" ? (
+        <p className="text-xs text-white/60" data-testid="queue-card-class">
+          Machine class:{" "}
+          {item.evidence_class
+            ? `${enumLabel(EVIDENCE_CLASS_LABELS, item.evidence_class.value)} (not reviewed${item.evidence_class.basis ? `; ${item.evidence_class.basis}` : ""})`
+            : "not classified"}
+        </p>
+      ) : null}
 
       <div className="mt-3 grid gap-1 text-xs text-white/70" data-testid="agreement">
         {entry.agreement.map((v) => (
@@ -203,8 +300,10 @@ function QueueEntry({ entry, onChanged }: { entry: CurationQueueEntry; onChanged
         <p className="mt-3 text-xs text-emerald-100">
           Latest decision: {enumLabel(DECISION_LABELS, entry.latest_decision.decision)} by {entry.latest_decision.curator_principal} · {entry.latest_decision.decided_at}
           {entry.latest_decision.note ? ` — ${entry.latest_decision.note}` : ""}
+          {entry.latest_decision.evidence_class ? ` · accepted class: ${enumLabel(EVIDENCE_CLASS_LABELS, entry.latest_decision.evidence_class)}` : ""}
         </p>
       ) : null}
+      <RevisionHistory entry={entry} />
       <DecisionForm entry={entry} onDone={onChanged} />
     </li>
   );
