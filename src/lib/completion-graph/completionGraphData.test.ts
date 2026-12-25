@@ -213,9 +213,9 @@ describe('COMPLETION_GRAPH structural integrity', () => {
     // Each of these domains previously had exactly one child capability
     // (an "Initial capability census" placeholder). Deleting the real
     // decomposition would silently regress them back to that shape.
-    const buyingCompanion = allNodes.find((n) => n.name === 'Orchid Buying Companion (any form)');
-    expect(buyingCompanion?.status).toBe('MISSING');
-    expect(buyingCompanion?.gateScores).toBeTruthy();
+    const buyingCompanion = allNodes.find((n) => n.id.startsWith('cap-buying-companion-'));
+    expect(buyingCompanion?.status).toBe('UNKNOWN');
+    expect(computeGateScore(buyingCompanion?.gateScores).percentage).toBeNull();
 
     const visionLeaves = ['cap-vision-matrix-activation-preflight', 'cap-vision-intelligence-adapter'];
     for (const id of visionLeaves) {
@@ -243,7 +243,23 @@ describe('COMPLETION_GRAPH structural integrity', () => {
     // #842 added the Lexicon vision-evidence summary leaf.
     expect(domainLeafCounts['domain-vision']).toBe(3);
     expect(domainLeafCounts['domain-security-governance']).toBe(3);
-    expect(domainLeafCounts['domain-buying-companion']).toBe(1);
+    expect(domainLeafCounts['domain-buying-companion']).toBe(3);
+  });
+
+  it('tracks permanent product and federation priorities without fabricating completion or local leases', () => {
+    for (const [id, count] of [['domain-buying-companion', 3], ['domain-society-products', 4], ['domain-federation-intake', 5]] as const) {
+      const domain = allNodes.find((node) => node.id === id)!;
+      const leaves = getLeaves(domain);
+      expect(leaves).toHaveLength(count);
+      for (const leaf of leaves) {
+        expect(leaf.priority).toBe(10);
+        expect(leaf.status).toBe('UNKNOWN');
+        expect(leaf.threeLevels.productComplete).toBe('UNKNOWN');
+        expect(computeGateScore(leaf.gateScores).percentage).toBeNull();
+        expect(leaf.evidence.some((e) => e.kind === 'issue' && e.ref.includes('#'))).toBe(true);
+        expect((leaf.issues ?? []).every((ref) => /^#\d+$/.test(ref))).toBe(true);
+      }
+    }
   });
 
   it('#281 round 3: Calyx, Knowledge Graph, and Conservatory/OASIS are no longer single generic census-pending stubs', () => {
