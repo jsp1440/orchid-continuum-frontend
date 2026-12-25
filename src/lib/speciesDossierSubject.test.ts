@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  dossierReadFailureStatus,
   pageSubject,
+  SpeciesDossierReadError,
   resolveDossierForSubject,
   sameScientificName,
   subjectNameFromSlug,
@@ -106,17 +108,110 @@ describe('resolveDossierForSubject', () => {
       fetchDossier: vi.fn().mockRejectedValue(new Error('404')),
       resolveSpecies: vi.fn(),
     };
-    expect(await resolveDossierForSubject('6056', null, deps)).toEqual({ state: 'unavailable' });
+    expect(await resolveDossierForSubject('6056', null, deps)).toEqual({ state: 'unavailable', status: null });
     expect(deps.resolveSpecies).not.toHaveBeenCalled();
   });
 
-  it('is unavailable when the subject name resolves to nothing', async () => {
+  it('is unconfirmed, not unavailable, when the reads answer and the subject name resolves to nothing', async () => {
     const deps = {
       fetchDossier: vi.fn().mockResolvedValue(envelope('6056', 'Caladenia x suffusa')),
       resolveSpecies: vi.fn().mockResolvedValue(resolution({ status: 'unresolved' })),
     };
     expect(await resolveDossierForSubject('6056', 'Cattleya labiata', deps)).toEqual({
+      state: 'unconfirmed',
+    });
+  });
+});
+
+describe('resolveDossierForSubject keeps failure, permission and no-match apart', () => {
+  const failing = (status: number) => vi.fn().mockRejectedValue(new SpeciesDossierReadError('x', status));
+  const networkFailure = () => vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
+
+  it('reads the HTTP status off a failed read and nothing else', () => {
+    expect(dossierReadFailureStatus(new SpeciesDossierReadError('x', 403))).toBe(403);
+    expect(dossierReadFailureStatus(new TypeError('Failed to fetch'))).toBeNull();
+    expect(dossierReadFailureStatus(new Error('503'))).toBeNull();
+    expect(dossierReadFailureStatus(null)).toBeNull();
+  });
+
+  it('is permission_required when the resolver answers 401 or 403', async () => {
+    for (const status of [401, 403] as const) {
+      const deps = { fetchDossier: failing(404), resolveSpecies: failing(status) };
+      expect(await resolveDossierForSubject('6056', 'Cattleya labiata', deps)).toEqual({
+        state: 'permission_required',
+        status,
+      });
+    }
+  });
+
+  it('is permission_required when the only identifying read, the route dossier, is refused', async () => {
+    const deps = { fetchDossier: failing(401), resolveSpecies: vi.fn() };
+    expect(await resolveDossierForSubject('6056', null, deps)).toEqual({
+      state: 'permission_required',
+      status: 401,
+    });
+  });
+
+  it('is unavailable with the status on a server failure, and with null on a network failure', async () => {
+    expect(
+      await resolveDossierForSubject('6056', 'Cattleya labiata', {
+        fetchDossier: failing(404),
+        resolveSpecies: failing(503),
+      }),
+    ).toEqual({ state: 'unavailable', status: 503 });
+    expect(
+      await resolveDossierForSubject('6056', 'Cattleya labiata', {
+        fetchDossier: networkFailure(),
+        resolveSpecies: networkFailure(),
+      }),
+    ).toEqual({ state: 'unavailable', status: null });
+  });
+
+  it('does not report "no match" when the route dossier failed and so might have been the subject', async () => {
+    const deps = {
+      fetchDossier: failing(502),
+      resolveSpecies: vi.fn().mockResolvedValue(resolution({ status: 'unresolved' })),
+    };
+    expect(await resolveDossierForSubject('6056', 'Cattleya labiata', deps)).toEqual({
       state: 'unavailable',
+      status: 502,
+    });
+    deps.fetchDossier = failing(403);
+    expect(await resolveDossierForSubject('6056', 'Cattleya labiata', deps)).toEqual({
+      state: 'permission_required',
+      status: 403,
+    });
+  });
+
+  it('treats a route 404 as "no dossier under this id" and lets the resolver answer', async () => {
+    const deps = {
+      fetchDossier: failing(404),
+      resolveSpecies: vi.fn().mockResolvedValue(resolution({ status: 'unresolved' })),
+    };
+    expect(await resolveDossierForSubject('6056', 'Cattleya labiata', deps)).toEqual({
+      state: 'unconfirmed',
+    });
+  });
+
+  it('is unavailable, not unconfirmed, when the dossier the resolver named cannot be read', async () => {
+    const deps = {
+      fetchDossier: failing(404),
+      resolveSpecies: vi.fn().mockResolvedValue(resolution({ status: 'resolved', taxon_id: '7904' })),
+    };
+    expect(await resolveDossierForSubject('6056', 'Cattleya labiata', deps)).toEqual({
+      state: 'unavailable',
+      status: 404,
+    });
+  });
+
+  it('is unavailable when a resolved answer carries no taxon', async () => {
+    const deps = {
+      fetchDossier: failing(404),
+      resolveSpecies: vi.fn().mockResolvedValue(resolution({ status: 'resolved', taxon_id: null })),
+    };
+    expect(await resolveDossierForSubject('6056', 'Cattleya labiata', deps)).toEqual({
+      state: 'unavailable',
+      status: null,
     });
   });
 });
@@ -143,7 +238,7 @@ describe('resolver-path dossiers are held to the subject identity', () => {
       ),
     };
     expect(await resolveDossierForSubject('6056', 'Cattleya labiata fo. alba', deps)).toEqual({
-      state: 'unavailable',
+      state: 'unconfirmed',
     });
   });
 
@@ -154,7 +249,7 @@ describe('resolver-path dossiers are held to the subject identity', () => {
     };
     expect(
       await resolveDossierForSubject('cattleya-labiata', "Cattleya labiata 'Alba'", deps),
-    ).toEqual({ state: 'unavailable' });
+    ).toEqual({ state: 'unconfirmed' });
   });
 
   it('holds the route dossier to the same check when the resolver names its taxon', async () => {
@@ -163,7 +258,7 @@ describe('resolver-path dossiers are held to the subject identity', () => {
       resolveSpecies: vi.fn().mockResolvedValue(resolution({ status: 'resolved', taxon_id: '7904' })),
     };
     expect(await resolveDossierForSubject('7904', 'Cattleya labiata ssp. vera', deps)).toEqual({
-      state: 'unavailable',
+      state: 'unconfirmed',
     });
     expect(deps.fetchDossier).toHaveBeenCalledTimes(1);
   });
@@ -187,11 +282,11 @@ describe('resolver-path dossiers are held to the subject identity', () => {
       { taxon_id: '34325', accepted_name: 'Cattleya labiata', match_state: 'accepted_name' },
     ];
     const deps = {
-      fetchDossier: vi.fn().mockRejectedValue(new Error('404')),
+      fetchDossier: vi.fn().mockRejectedValue(new SpeciesDossierReadError('not found', 404)),
       resolveSpecies: vi.fn().mockResolvedValue(resolution({ status: 'ambiguous', candidates: species })),
     };
     expect(await resolveDossierForSubject('x', 'Cattleya labiata fo. alba', deps)).toEqual({
-      state: 'unavailable',
+      state: 'unconfirmed',
     });
   });
 });
