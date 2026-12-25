@@ -110,8 +110,6 @@ describe('route access policy', () => {
 
   it('keeps aliases from bypassing operational authentication', () => {
     for (const path of [
-      '/mission-control',
-      '/orchid-continuum-mission-control',
       '/mission-control/intelligence-center',
       '/intelligence-center',
       '/mission-control/science',
@@ -122,6 +120,20 @@ describe('route access policy', () => {
     ]) {
       expect(ROUTE_ACCESS_POLICY.get(path)).toBe('router-authenticated');
     }
+  });
+
+  it('uses the safe control-panel handoff for both base aliases without weakening module authorization', () => {
+    const roots = routeElementRoots(appSource);
+    for (const path of ['/mission-control', '/orchid-continuum-mission-control']) {
+      expect(ROUTE_ACCESS_POLICY.get(path)).toBe('component-authorized');
+      expect(roots.get(path)).toBe('MissionControlEntry');
+    }
+    // The component's legacy query views still use ProtectedRoute; the
+    // unprotected view contains only fixed CP sign-in and dashboard links.
+    const entry = readFileSync(new URL('../pages/MissionControlEntry.tsx', import.meta.url), 'utf8');
+    expect(entry).toContain('legacyMissionControlView(searchParams)');
+    expect(entry).toContain('<ProtectedRoute');
+    expect(entry).toContain('href={MISSION_CONTROL_SIGN_IN}');
   });
 
   it('gates the literature browser because its backend is owner/API-key only', () => {
