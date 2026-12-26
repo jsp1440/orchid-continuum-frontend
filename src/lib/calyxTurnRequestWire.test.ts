@@ -205,3 +205,22 @@ describe("Conservatory cultivation context reaches the request body", () => {
     expect(JSON.stringify(body())).not.toContain("greenhouse_bench");
   });
 });
+
+
+describe("Calyx generative usage is explicit on the wire", () => {
+  it("defaults both typed and speech-origin text to deterministic answers without disabling research", async () => {
+    await sendCalyxTurn("conversation-1", { message: "What is known about fruit set?", research_mode: "always" });
+    expect(body()).toMatchObject({ generative_mode: "never", research_mode: "always" });
+    expect(captured[0].init.credentials).toBe("include");
+    await sendCalyxTurn("conversation-1", { message: "What is unknown about recruitment?" });
+    expect(body(1).generative_mode).toBe("never");
+  });
+  it("never treats undefined as an implicit generative request", async () => {
+    await sendCalyxTurn("conversation-1", { message: "Question", generative_mode: undefined });
+    expect(body().generative_mode).toBe("never");
+  });
+  it("retains explicit auto for independently authorized callers; backend entitlement still decides", async () => {
+    await sendCalyxTurn("conversation-1", { message: "Question", generative_mode: "auto" });
+    expect(body().generative_mode).toBe("auto");
+  });
+});

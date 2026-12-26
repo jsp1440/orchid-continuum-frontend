@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   })),
   createCalyxConversation: vi.fn(),
   getCalyxConversation: vi.fn(),
+  getCalyxEntitlement: vi.fn(),
   listCalyxConversations: vi.fn(async () => ({ conversations: [], persistence_mode: "memory" })),
   sendCalyxTurn: vi.fn(),
   getBrainMission: vi.fn(),
@@ -54,6 +55,7 @@ vi.mock("@/lib/calyxWorkspace", async () => {
     loadCalyxWorkspace: mocks.loadCalyxWorkspace,
     createCalyxConversation: mocks.createCalyxConversation,
     getCalyxConversation: mocks.getCalyxConversation,
+    getCalyxEntitlement: mocks.getCalyxEntitlement,
     listCalyxConversations: mocks.listCalyxConversations,
     sendCalyxTurn: mocks.sendCalyxTurn,
     getBrainMission: mocks.getBrainMission,
@@ -196,6 +198,7 @@ describe("CalyxWorkspace conversation lifecycle", () => {
     root = createRoot(container);
     mocks.createCalyxConversation.mockReset();
     mocks.getCalyxConversation.mockReset();
+    mocks.getCalyxEntitlement.mockReset();
     mocks.listCalyxConversations.mockReset();
     mocks.sendCalyxTurn.mockReset();
     mocks.getBrainMission.mockReset();
@@ -214,6 +217,63 @@ describe("CalyxWorkspace conversation lifecycle", () => {
       root.unmount();
     });
     container.remove();
+  });
+
+  it("requests AI for one explicit owner-approved turn, then returns to source-only", async () => {
+    mocks.getCalyxEntitlement.mockResolvedValue({ decision: {
+      policy_version: "calyx-access-economics/v1", tier: "privileged",
+      generative_provider_configured: true, generative_allowed: true, generative_requested: true,
+      provider_class: "generative", reserved: [], public_budget_isolation: true,
+      development_budget_governor_charged: false, ledger: { status: "ok" },
+      ceiling: { daily_turns: 10, used_today: 3, remaining_today: 7 },
+    } });
+    mocks.createCalyxConversation.mockResolvedValue(buildConversation("reasoning-thread"));
+    mocks.getCalyxConversation.mockResolvedValue(buildConversation("reasoning-thread"));
+    mocks.sendCalyxTurn.mockResolvedValue(buildTurnResult("reasoning-thread"));
+
+    await act(async () => {
+      root.render(<MemoryRouter><CalyxWorkspace initialQuestion="What does the evidence show?" /></MemoryRouter>);
+    });
+    await flush(2);
+    expect(container.textContent).toContain("Source-only reasoning is selected");
+    expect(mocks.getCalyxEntitlement).not.toHaveBeenCalled();
+
+    await act(async () => { getButton(container, "Request AI-assisted next reply").click(); });
+    await flush(2);
+    expect(mocks.getCalyxEntitlement).toHaveBeenCalledTimes(1);
+    expect(getButton(container, "AI-assisted selected").getAttribute("aria-pressed")).toBe("true");
+    expect(container.textContent).toContain("7 of 10 daily turns");
+    expect(mocks.sendCalyxTurn).not.toHaveBeenCalled();
+
+    await act(async () => { container.querySelector("form")?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+    await flush(3);
+    expect(mocks.sendCalyxTurn.mock.calls[0][1]).toMatchObject({ generative_mode: "auto", research_mode: "auto" });
+    expect(container.textContent).toContain("Source-only reasoning is selected");
+    expect(storedWorkspace()).not.toHaveProperty("reasoningAccess");
+
+    await act(async () => { mocks.pushTranscript("Now what is unknown?"); });
+    await act(async () => { container.querySelector("form")?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+    await flush(3);
+    expect(mocks.sendCalyxTurn.mock.calls[1][1]).toMatchObject({ generative_mode: "never" });
+  });
+
+  it("a reset invalidates an in-flight AI entitlement preview", async () => {
+    const pending = deferred<unknown>();
+    mocks.getCalyxEntitlement.mockReturnValue(pending.promise);
+    await act(async () => { root.render(<MemoryRouter><CalyxWorkspace /></MemoryRouter>); });
+    await flush(2);
+    await act(async () => { getButton(container, "Request AI-assisted next reply").click(); });
+    await act(async () => { getButton(container, "New conversation").click(); });
+    pending.resolve({ decision: {
+      policy_version: "calyx-access-economics/v1", tier: "privileged",
+      generative_provider_configured: true, generative_allowed: true, generative_requested: true,
+      provider_class: "generative", reserved: [], public_budget_isolation: true,
+      development_budget_governor_charged: false, ledger: { status: "ok" },
+      ceiling: { daily_turns: 10, used_today: 3, remaining_today: 7 },
+    } });
+    await flush(3);
+    expect(container.textContent).toContain("Source-only reasoning is selected");
+    expect(mocks.sendCalyxTurn).not.toHaveBeenCalled();
   });
 
   it("opens the checklist question in the editable composer and waits for Send", async () => {
@@ -392,6 +452,7 @@ describe("CalyxWorkspace conversation lifecycle", () => {
         },
       },
       research_mode: "auto",
+      generative_mode: "never",
       retrieval_limit: 20,
     });
     expect(getContextValue(container, "Conversation")).toBe("new-conversation");
@@ -1695,6 +1756,144 @@ describe("CalyxWorkspace conversation lifecycle", () => {
     expect((getButton(container, "Retry after checking history") as HTMLButtonElement).disabled).toBe(true);
     await act(async () => { container.querySelector("form")?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
     expect(mocks.sendCalyxTurn).toHaveBeenCalledTimes(1);
+  });
+
+  it("links to Mission Control when conversation history requires authentication", async () => {
+    mocks.listCalyxConversations.mockRejectedValue(
+      new CalyxApiError("authentication_required", "Owner authentication is required.", 401),
+    );
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter>
+          <CalyxWorkspace />
+        </MemoryRouter>,
+      );
+    });
+    await flush(3);
+
+    const signInLink = container.querySelector('a[href="/mission-control"]');
+    expect(signInLink?.textContent).toBe("Mission Control");
+    expect(container.textContent).toContain("to load conversation history.");
+  });
+
+  it("keeps a general history failure distinct from authentication and empty history", async () => {
+    mocks.listCalyxConversations.mockRejectedValue(new Error("history service offline"));
+    await act(async () => {
+      root.render(<MemoryRouter><CalyxWorkspace /></MemoryRouter>);
+    });
+    await flush(3);
+    const history = getButton(container, "Refresh").closest("section")!;
+    expect(history.textContent).toContain("Conversation history unavailable.");
+    expect(history.querySelector('a[href="/mission-control"]')).toBeNull();
+    expect(history.textContent).not.toContain("No prior CALYX threads");
+  });
+
+  it("clears the history sign-in prompt after a successful refresh", async () => {
+    mocks.listCalyxConversations.mockRejectedValueOnce(
+      new CalyxApiError("authentication_required", "Owner authentication is required.", 401),
+    );
+    await act(async () => {
+      root.render(<MemoryRouter><CalyxWorkspace /></MemoryRouter>);
+    });
+    await flush(3);
+    const history = getButton(container, "Refresh").closest("section")!;
+    expect(history.querySelector('a[href="/mission-control"]')).not.toBeNull();
+    await act(async () => { getButton(container, "Refresh").click(); });
+    await flush(3);
+    expect(history.querySelector('a[href="/mission-control"]')).toBeNull();
+    expect(history.textContent).toContain("No prior CALYX threads surfaced by the backend yet.");
+  });
+
+  it("mounts and resets a thread while browser storage access throws", async () => {
+    const descriptor = Object.getOwnPropertyDescriptor(window, "localStorage")!;
+    Object.defineProperty(window, "localStorage", {
+      configurable: true,
+      get: () => { throw new DOMException("Storage blocked", "SecurityError"); },
+    });
+    try {
+      await act(async () => {
+        root.render(<MemoryRouter><CalyxWorkspace /></MemoryRouter>);
+      });
+      await flush(3);
+      expect(mocks.loadCalyxWorkspace).toHaveBeenCalled();
+      expect(container.querySelector("textarea")).not.toBeNull();
+      await act(async () => { getButton(container, "New conversation").click(); });
+      expect(container.querySelector("textarea")).not.toBeNull();
+    } finally {
+      Object.defineProperty(window, "localStorage", descriptor);
+    }
+  });
+
+  it("renders repeated connection failures only once", async () => {
+    mocks.loadCalyxWorkspace.mockResolvedValueOnce({
+      capabilities: null,
+      homepage: null,
+      orchestrator: null,
+      orchestratorState: "unavailable",
+      errors: ["TypeError: Failed to fetch", "TypeError: Failed to fetch"],
+    });
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter>
+          <CalyxWorkspace />
+        </MemoryRouter>,
+      );
+    });
+    await flush(2);
+
+    const degradedConnections = Array.from(container.querySelectorAll("section")).find(
+      (section) => section.querySelector("h2")?.textContent === "Degraded connections",
+    );
+    expect(degradedConnections?.querySelectorAll("li")).toHaveLength(1);
+    expect(degradedConnections?.textContent).toContain("TypeError: Failed to fetch");
+  });
+
+  it("renders repeated degraded connection errors without duplicate React keys", async () => {
+    mocks.loadCalyxWorkspace.mockResolvedValue({
+      capabilities: null,
+      homepage: null,
+      orchestrator: null,
+      orchestratorState: "unavailable",
+      errors: ["TypeError: Failed to fetch", "TypeError: Failed to fetch"],
+    });
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter>
+          <CalyxWorkspace />
+        </MemoryRouter>,
+      );
+    });
+    await flush(3);
+
+    const degradedSection = Array.from(container.querySelectorAll("section")).find(
+      (section) => section.textContent?.includes("Degraded connections"),
+    );
+    expect(degradedSection?.querySelectorAll("li")).toHaveLength(1);
+    expect(consoleError.mock.calls.flat().join(" ")).not.toContain("same key");
+    consoleError.mockRestore();
+  });
+
+  it("preserves distinct degraded failures in first-seen order without mutating the snapshot", async () => {
+    const errors = ["TypeError: Failed to fetch", "Homepage service unavailable", "TypeError: Failed to fetch"];
+    mocks.loadCalyxWorkspace.mockResolvedValueOnce({
+      capabilities: null, homepage: null, orchestrator: null,
+      orchestratorState: "unavailable", errors,
+    });
+    await act(async () => {
+      root.render(<MemoryRouter><CalyxWorkspace /></MemoryRouter>);
+    });
+    await flush(3);
+    const section = Array.from(container.querySelectorAll("section")).find(
+      (section) => section.querySelector("h2")?.textContent === "Degraded connections",
+    );
+    expect(Array.from(section?.querySelectorAll("li") ?? [], (item) => item.textContent)).toEqual([
+      "TypeError: Failed to fetch", "Homepage service unavailable",
+    ]);
+    expect(errors).toEqual(["TypeError: Failed to fetch", "Homepage service unavailable", "TypeError: Failed to fetch"]);
   });
 
 });

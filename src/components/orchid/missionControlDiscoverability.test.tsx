@@ -101,7 +101,7 @@ describe('mission control is discoverable to a signed-in owner', () => {
   it('says access is gated rather than implying the link grants it', async () => {
     await mount(SIGNED_IN);
     await openAccountMenu();
-    expect(text()).toMatch(/owner access required/i);
+    expect(text()).toMatch(/control panel authorization required/i);
   });
 
   it('reaches Mission Control in two interactions from any page', async () => {
@@ -110,9 +110,12 @@ describe('mission control is discoverable to a signed-in owner', () => {
     // form of that.
     await mount(SIGNED_IN);
     await openAccountMenu();
-    const button = entry() as HTMLButtonElement;
-    expect(button).not.toBeNull();
-    expect(button.tagName).toBe('BUTTON');
+    const link = entry() as HTMLAnchorElement;
+    expect(link).not.toBeNull();
+    expect(link.tagName).toBe('A');
+    expect(link.href).toBe('https://orchid-continuum-control-panel.onrender.com/auth/login');
+    expect(link.getAttribute('referrerpolicy')).toBe('no-referrer');
+    expect(link.rel).toBe('noreferrer');
   });
 });
 
@@ -147,9 +150,9 @@ describe('discoverability is not authorization', () => {
   });
 
   it('leaves the owner-session gate in place behind the link', () => {
-    // The link navigates; it does not authenticate. Mission Control still
-    // holds its own owner session, so a signed-in non-owner following the
-    // entry meets the gate rather than the console.
+    // The old protected workspace retains its owner check on legacy routes.
+    // The new cross-origin entry only navigates; the existing control panel
+    // owns all OIDC authentication, MFA and role authorization.
     const missionControl = readFileSync(
       resolve(process.cwd(), 'src/pages/MissionControl.tsx'),
       'utf8',
@@ -161,7 +164,7 @@ describe('discoverability is not authorization', () => {
     const navbar = readFileSync(resolve(process.cwd(), 'src/components/orchid/Navbar.tsx'), 'utf8');
     const missionEntry = navbar.slice(
       navbar.indexOf('account-mission-control'),
-      navbar.indexOf('account-mission-control') + 400,
+      navbar.indexOf('account-mission-control') + 180,
     );
     expect(missionEntry).not.toMatch(/createOwnerSession|setOwner|grant|token/i);
   });

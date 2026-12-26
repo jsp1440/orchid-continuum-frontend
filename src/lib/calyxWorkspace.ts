@@ -220,6 +220,8 @@ async function missionRequest(path: string, init?: RequestInit): Promise<BrainMi
 export const startBrainMission = (payload: BrainMissionRequest) => missionRequest("/brain/missions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
 export const getBrainMission = (missionId: string) => missionRequest(`/brain/missions/${encodeURIComponent(missionId)}`);
 
+export const getCalyxEntitlement = () => calyxRequest<unknown>("/api/calyx/speak/entitlement");
+
 export const createCalyxConversation = (payload: { title?: string; project_id?: string; context?: Record<string, unknown> } = {}) =>
   calyxRequest<CalyxConversation>("/api/calyx/speak/conversations", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
 
@@ -229,8 +231,10 @@ export const getCalyxConversation = (conversationId: string) =>
 export const listCalyxConversations = (limit = 20) =>
   calyxRequest<{ conversations: Array<Omit<CalyxConversation, "messages"> & { message_count?: number }>; persistence_mode: string }>(`/api/calyx/speak/conversations?limit=${encodeURIComponent(String(limit))}`);
 
-export const sendCalyxTurn = (conversationId: string, payload: { message: string; project_id?: string; context?: Record<string, unknown>; research_mode?: "auto" | "always" | "never"; retrieval_limit?: number }) =>
-  calyxRequest<CalyxTurnResponse>(`/api/calyx/speak/conversations/${encodeURIComponent(conversationId)}/turns`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+// A conversation or voice turn does not imply authorization to reserve generative usage.
+// The existing owner/member entitlement gate remains authoritative for explicit opt-in.
+export const sendCalyxTurn = (conversationId: string, payload: { message: string; project_id?: string; context?: Record<string, unknown>; research_mode?: "auto" | "always" | "never"; retrieval_limit?: number; generative_mode?: "auto" | "never" }) =>
+  calyxRequest<CalyxTurnResponse>(`/api/calyx/speak/conversations/${encodeURIComponent(conversationId)}/turns`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...payload, generative_mode: payload.generative_mode === "auto" ? "auto" : "never" }) });
 
 async function getOrchestratorStatus(): Promise<{ data: Record<string, unknown> | null; state: CalyxWorkspaceSnapshot["orchestratorState"]; error?: string }> {
   try {

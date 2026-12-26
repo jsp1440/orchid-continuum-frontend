@@ -17,7 +17,6 @@ import {
   buildCalyxDocumentContextPrompt,
   buildStructuredWorkspacePreview,
   DEFAULT_PROJECT_ID,
-  STORAGE_KEY,
   formatUploadedFileSize,
   isCalyxTextWorkspaceFile,
   normalizeProjectId,
@@ -30,6 +29,7 @@ import {
   createCalyxConversation,
   getBrainMission,
   getCalyxConversation,
+  getCalyxEntitlement,
   listCalyxConversations,
   loadCalyxWorkspace,
   sendCalyxTurn,
@@ -43,7 +43,13 @@ import {
   type MissionEvidence,
   type MissionSource,
 } from "@/lib/calyxWorkspace";
+import {
+  clearCalyxWorkspacePreferences,
+  readCalyxWorkspacePreferences,
+  writeCalyxWorkspacePreferences,
+} from "@/lib/calyxWorkspaceStorage";
 import { citationIdentifierParts } from "@/lib/calyxCitationSource";
+import { SOURCE_ONLY_ACCESS, inspectCalyxReasoningAccess, nextCalyxGenerativeMode, calyxReplyReasoningOutcome, type CalyxReasoningAccess } from "@/lib/calyxReasoningPreference";
 import {
   composeAnswerWithEvidence,
   readSavedMessageEvidence,
@@ -539,6 +545,12 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
   const [authRequired, setAuthRequired] = useState(false);
   const [ownerNotice, setOwnerNotice] = useState<"kept" | "empty" | null>(null);
   const [speakReplies, setSpeakReplies] = useState(false);
+  const [reasoningAccess, setReasoningAccess] = useState<CalyxReasoningAccess>(SOURCE_ONLY_ACCESS);
+  const reasoningRequestEpochRef = useRef(0);
+  const resetReasoningAccess = useCallback(() => {
+    reasoningRequestEpochRef.current += 1;
+    setReasoningAccess(SOURCE_ONLY_ACCESS);
+  }, []);
   const [uploadedFiles, setUploadedFiles] = useState<File[]>([]);
   const [selectedAttachmentIndex, setSelectedAttachmentIndex] = useState<number | null>(null);
   const [workspaceStatus, setWorkspaceStatus] = useState<string | null>(null);
@@ -546,7 +558,7 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
   const [documentContext, setDocumentContext] = useState("");
   const [selectedDocumentText, setSelectedDocumentText] = useState("");
   const [conversations, setConversations] = useState<Array<{ conversation_id: string; title?: string | null; created_at: string; message_count?: number }>>([]);
-  const [historyError, setHistoryError] = useState<string | null>(null);
+  const [historyError, setHistoryError] = useState<"authentication_required" | "unavailable" | null>(null);
   const pendingRetries = useRef(new Map<string, { conversationId: string; payload: Parameters<typeof sendCalyxTurn>[1] }>());
   const [, refreshPendingRetries] = useState(0);
   const [retryConfirmed, setRetryConfirmed] = useState(false);
@@ -636,6 +648,7 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
     activeProjectIdRef.current = normalizedProjectId;
     if (previousProjectIdRef.current === normalizedProjectId) return;
     previousProjectIdRef.current = normalizedProjectId;
+    resetReasoningAccess();
     const preserveRoutedQuestion = restoredProjectIdRef.current === normalizedProjectId && message === initialQuestion;
     restoredProjectIdRef.current = null;
     cancelSpeech();
@@ -669,13 +682,17 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
     initialQuestion,
     selectedDocumentText,
     invalidateVoiceInput,
+    resetReasoningAccess,
     uploadedFiles.length,
   ]);
+
+  useEffect(() => { resetReasoningAccess(); }, [conversation?.conversation_id, resetReasoningAccess]);
 
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      reasoningRequestEpochRef.current += 1;
       cancelSpeech();
       stopListening();
     };
@@ -690,27 +707,25 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
     const restoreRequestId = requestIdRef.current;
     const restore = async () => {
       try {
-        const stored = JSON.parse(window.localStorage.getItem(STORAGE_KEY) || "{}") as { conversationId?: string; projectId?: string; speakReplies?: boolean };
-        if (stored.projectId) {
-          restoredProjectIdRef.current = normalizeProjectId(stored.projectId);
-          setProjectId(stored.projectId);
-        }
-        if (typeof stored.speakReplies === "boolean") setSpeakReplies(stored.speakReplies);
-        if (stored.conversationId) {
-          const restored = await getCalyxConversation(stored.conversationId);
-          if (active && mountedRef.current && requestIdRef.current === restoreRequestId && (!stored.projectId || shouldReuseConversation(restored, stored.projectId))) {
-            setConversation(restored);
-            conversationIdRef.current = restored.conversation_id;
-            if (!stored.projectId && restored.project_id) {
-              restoredProjectIdRef.current = normalizeProjectId(restored.project_id);
-              setProjectId(restored.project_id);
+        const stored = readCalyxWorkspacePreferences();
+        if (!stored) {
+          clearCalyxWorkspacePreferences();
+        } else {
+          if (stored.projectId) { restoredProjectIdRef.current = normalizeProjectId(stored.projectId); setProjectId(stored.projectId); }
+          if (typeof stored.speakReplies === "boolean") setSpeakReplies(stored.speakReplies);
+          if (stored.conversationId) {
+            const restored = await getCalyxConversation(stored.conversationId);
+            if (active && mountedRef.current && requestIdRef.current === restoreRequestId && (!stored.projectId || shouldReuseConversation(restored, stored.projectId))) {
+              setConversation(restored);
+              conversationIdRef.current = restored.conversation_id;
+              if (!stored.projectId && restored.project_id) { restoredProjectIdRef.current = normalizeProjectId(restored.project_id); setProjectId(restored.project_id); }
+            } else if (active && mountedRef.current && requestIdRef.current === restoreRequestId && stored.projectId) {
+              setWorkspaceStatus(`A saved CALYX thread for another project was skipped so project ${normalizeProjectId(stored.projectId)} stays clean.`);
             }
-          } else if (active && mountedRef.current && requestIdRef.current === restoreRequestId && stored.projectId) {
-            setWorkspaceStatus(`A saved CALYX thread for another project was skipped so project ${normalizeProjectId(stored.projectId)} stays clean.`);
           }
         }
       } catch {
-        if (active && mountedRef.current && requestIdRef.current === restoreRequestId) window.localStorage.removeItem(STORAGE_KEY);
+        if (active && mountedRef.current && requestIdRef.current === restoreRequestId) clearCalyxWorkspacePreferences();
       }
       try {
         const value = await loadCalyxWorkspace();
@@ -724,7 +739,7 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
   }, []);
 
   useEffect(() => {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ conversationId: conversation?.conversation_id, projectId: normalizedProjectId, speakReplies }));
+    writeCalyxWorkspacePreferences({ conversationId: conversation?.conversation_id, projectId: normalizedProjectId, speakReplies });
   }, [conversation?.conversation_id, normalizedProjectId, speakReplies]);
 
   useEffect(() => {
@@ -778,7 +793,7 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
       setHistoryError(null);
     } catch (error) {
       if (!mountedRef.current) return;
-      setHistoryError(error instanceof CalyxApiError && error.kind === "authentication_required" ? "Sign in at Mission Control to load conversation history." : "Conversation history unavailable.");
+      setHistoryError(error instanceof CalyxApiError && error.kind === "authentication_required" ? "authentication_required" : "unavailable");
     }
   }, []);
 
@@ -812,6 +827,24 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
     return mountedRef.current && requestIdRef.current === requestId && conversationIdRef.current === targetConversationId && activeProjectIdRef.current === targetProjectId;
   }
 
+  async function requestAIForNextTurn() {
+    if (submitting || pendingRetry || reasoningAccess.state === "checking") return;
+    if (reasoningAccess.state === "eligible") { resetReasoningAccess(); return; }
+    const epoch = ++reasoningRequestEpochRef.current;
+    const scope = normalizedProjectId;
+    setReasoningAccess({ state: "checking", detail: "Checking the server entitlement and budget status; no AI answer is requested." });
+    try {
+      const preview = await getCalyxEntitlement();
+      if (!mountedRef.current || epoch !== reasoningRequestEpochRef.current || scope !== activeProjectIdRef.current) return;
+      setReasoningAccess(inspectCalyxReasoningAccess(preview));
+    } catch (error) {
+      if (!mountedRef.current || epoch !== reasoningRequestEpochRef.current || scope !== activeProjectIdRef.current) return;
+      const needsOwner = error instanceof CalyxApiError && error.kind === "authentication_required";
+      if (needsOwner) setAuthRequired(true);
+      setReasoningAccess({ state: "held", detail: needsOwner ? "Owner sign-in is required to check AI-assisted availability. Source-only remains selected." : "AI-assisted availability could not be checked; source-only remains selected." });
+    }
+  }
+
   const sendMessage = useCallback(async (retry = false) => {
     const activeProjectId = normalizeProjectId(projectId);
     const pending = pendingRetries.current.get(activeProjectId);
@@ -820,6 +853,8 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
     if (!retry && pending) return;
     const text = (retry ? pending?.payload.message ?? "" : message).trim();
     if (!text) return;
+    const generativeMode = retry ? pending?.payload.generative_mode ?? "never" : nextCalyxGenerativeMode(reasoningAccess);
+    resetReasoningAccess(); // One explicit selection is consumed by one attempted send.
     const requestId = requestIdRef.current + 1;
     requestIdRef.current = requestId;
     submissionLockRef.current = requestId;
@@ -845,6 +880,7 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
         project_id: activeProjectId,
         context: buildCalyxTurnContext({ projectId: activeProjectId, uploadedFiles, selectedAttachment, selectedDocumentText, documentContext, fileTextContent }),
         research_mode: "auto",
+        generative_mode: generativeMode,
         retrieval_limit: 20,
       };
       const result = await sendCalyxTurn(thread.conversation_id, submittedPayload);
@@ -922,20 +958,21 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
         return;
       }
       setAuthRequired(error instanceof CalyxApiError && error.kind === "authentication_required");
-      setConversationError(error instanceof CalyxApiError ? error.message : "Calyx could not complete that turn.");
+      setConversationError(error instanceof CalyxApiError ? (isNetwork && submittedPayload?.generative_mode === "auto" ? `${error.message} — AI-assisted outcome unconfirmed. Check history; no automatic retry.` : error.message) : "Calyx could not complete that turn.");
       if (isNetwork && submittedPayload) void refreshConversationHistory();
       setMessage((current) => current.trim() ? current : text);
     } finally {
       if (submissionLockRef.current === requestId) submissionLockRef.current = null;
       if (mountedRef.current && requestIdRef.current === requestId) setSubmitting(false);
     }
-  }, [cancelSpeech, documentContext, ensureConversation, fileTextContent, stopVoiceInput, message, projectId, refreshConversationHistory, retryConfirmed, selectedAttachment, selectedDocumentText, speak, speakReplies, uploadedFiles]);
+  }, [cancelSpeech, documentContext, ensureConversation, fileTextContent, stopVoiceInput, message, projectId, reasoningAccess, refreshConversationHistory, resetReasoningAccess, retryConfirmed, selectedAttachment, selectedDocumentText, speak, speakReplies, uploadedFiles]);
 
   async function submit(event: FormEvent<HTMLFormElement>) { event.preventDefault(); await sendMessage(); }
 
   function handleProjectChange(value: string) {
     const nextProjectId = normalizeProjectId(value);
     if (nextProjectId !== activeProjectIdRef.current) {
+      resetReasoningAccess();
       activeProjectIdRef.current = nextProjectId;
       requestIdRef.current += 1;
       submissionLockRef.current = null;
@@ -950,6 +987,7 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
   }
 
   function newConversation() {
+    resetReasoningAccess();
     requestIdRef.current += 1;
     setRetryConfirmed(false);
     setRetryNoticeDismissed(false);
@@ -972,7 +1010,7 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
     setFileTextContent(null);
     setDocumentContext("");
     setSelectedDocumentText("");
-    window.localStorage.removeItem(STORAGE_KEY);
+    clearCalyxWorkspacePreferences();
     focusMessageInput();
   }
 
@@ -980,6 +1018,7 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
   // same createOwnerSession as Mission Control). The question the refused send put back in
   // the box is left untouched; the owner taps Send again.
   function handleOwnerSignedIn() {
+    resetReasoningAccess();
     setOwnerNotice(message.trim() ? "kept" : "empty");
     setAuthRequired(false);
     setConversationError(null);
@@ -1121,6 +1160,7 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
                     ) : null}
                     {turn.role === "calyx" && missions[turn.message_id] ? <details className="mt-2 rounded-xl border bg-background px-4 py-3"><summary className="cursor-pointer text-sm font-medium [overflow-wrap:anywhere]">Research details · mission {missions[turn.message_id].mission_id}</summary><MissionResult mission={missions[turn.message_id]} /></details> : null}
                     {turn.role === "calyx" && turn.metadata?.provider ? <p className="mt-1 text-xs text-muted-foreground">Server reply · {String(turn.metadata.provider)} · {String(turn.metadata.model ?? "model not reported")}</p> : null}
+                    {turn.role === "calyx" && calyxReplyReasoningOutcome(turn.metadata) ? <p className="mt-1 text-xs text-muted-foreground">{calyxReplyReasoningOutcome(turn.metadata)}</p> : null}
                   </article>
                 );
               })}
@@ -1146,12 +1186,19 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
                 </div>
                 <button className="rounded-md bg-primary px-4 py-2 font-medium text-primary-foreground disabled:opacity-50" disabled={submitting || !message.trim() || Boolean(pendingRetry)} type="submit">{submitting ? "Working…" : projectMismatch ? "Start new project thread" : "Send"}</button>
               </div>
+              <fieldset className="mt-3 rounded-lg border p-3 text-sm" aria-describedby="calyx-reasoning-status">
+                <legend className="px-1 font-medium">Reasoning for next reply</legend>
+                <button type="button" className="min-h-11 rounded-md border px-3 py-2 disabled:opacity-50" aria-pressed={reasoningAccess.state === "eligible"} disabled={submitting || Boolean(pendingRetry) || reasoningAccess.state === "checking"} onClick={() => void requestAIForNextTurn()}>{reasoningAccess.state === "eligible" ? "AI-assisted selected · switch to source-only" : "Request AI-assisted next reply"}</button>
+                <p id="calyx-reasoning-status" className="mt-2 text-xs text-muted-foreground" role="status">{reasoningAccess.detail}</p>
+                <p className="mt-1 text-xs text-muted-foreground">Requesting AI checks owner eligibility without spending a turn. Sending an AI-assisted question may consume credits; the server controls access and budget.</p>
+              </fieldset>
               {projectMismatch ? <p className="mt-3 text-xs text-muted-foreground">The visible thread belongs to project <strong>{normalizeProjectId(conversation?.project_id)}</strong>. Sending now starts a clean CALYX thread for <strong>{normalizedProjectId}</strong>.</p> : null}
               {speechInputError ? <p className="mt-3 text-sm text-destructive" role="alert">{speechInputError}</p> : null}
               {conversationError ? <p className="mt-3 rounded-xl border border-destructive/20 bg-destructive/5 p-3 text-sm text-destructive" role="alert">{conversationError}{authRequired ? <> · <Link className="underline" to="/mission-control">Sign in at Mission Control</Link></> : null}</p> : null}
               {pendingRetry ? (
                 <div className="mt-3 rounded-xl border bg-muted/40 p-3 text-sm">
                   <p>The connection may have dropped after CALYX completed the turn. Check conversation history before deciding whether to send it again.</p>
+                  {pendingRetry.payload.generative_mode === "auto" ? <p className="mt-2 text-xs">This pending request was explicitly AI-assisted. Resending it may consume credits again; the server checks access and budget on each send.</p> : null}
                   <button className="mt-3 rounded-full border px-3 py-1" disabled={submitting} onClick={discardUncertainTurn} type="button">I checked history; do not resend</button>
                   {canRetryInCurrentThread ? retryNoticeDismissed ? (
                     <button className="mt-3 rounded-full border px-3 py-1" disabled={submitting} onClick={() => setRetryNoticeDismissed(false)} type="button">Review retry safety</button>
@@ -1206,7 +1253,7 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
 
             <section className="rounded-xl border bg-card p-5">
               <div className="flex items-start justify-between gap-3"><div><p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">History</p><h2 className="mt-2 text-2xl font-semibold">Prior CALYX threads</h2></div><button className="rounded-md border px-3 py-2 text-xs hover:bg-muted disabled:opacity-50" disabled={submitting} onClick={() => void refreshConversationHistory()} type="button">Refresh</button></div>
-              {historyError ? <p className="mt-4 text-sm text-muted-foreground">{historyError}</p> : null}
+              {historyError === "authentication_required" ? <p className="mt-4 text-sm text-muted-foreground">Sign in at <Link className="underline" to="/mission-control">Mission Control</Link> to load conversation history.</p> : historyError === "unavailable" ? <p className="mt-4 text-sm text-muted-foreground">Conversation history unavailable.</p> : null}
               {conversations.length ? <ul className="mt-4 space-y-3">{conversations.map((thread) => <li className="rounded-xl border p-3" key={thread.conversation_id}><button className="w-full text-left disabled:opacity-50" disabled={submitting} onClick={() => void loadConversation(thread.conversation_id)} type="button"><p className="font-medium">{thread.title || thread.conversation_id}</p><p className="mt-1 text-xs text-muted-foreground">{new Date(thread.created_at).toLocaleString()} · {thread.message_count ?? 0} messages</p></button></li>)}</ul> : !historyError ? <p className="mt-4 text-sm text-muted-foreground">No prior CALYX threads surfaced by the backend yet.</p> : null}
             </section>
 
@@ -1224,7 +1271,7 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
         </div>
 
         {loading ? <p className="text-sm text-muted-foreground">Loading Calyx systems…</p> : null}
-        {snapshot.errors.length ? <section className="rounded-xl border p-4"><h2 className="font-semibold">Degraded connections</h2><ul className="mt-2 list-disc pl-5 text-sm text-muted-foreground">{snapshot.errors.map((error) => <li key={error}>{error}</li>)}</ul></section> : null}
+        {snapshot.errors.length ? <section className="rounded-xl border p-4"><h2 className="font-semibold">Degraded connections</h2><ul className="mt-2 list-disc pl-5 text-sm text-muted-foreground">{Array.from(new Set(snapshot.errors)).map((error) => <li key={error}>{error}</li>)}</ul></section> : null}
         <section className="grid gap-4 md:grid-cols-3"><article className="rounded-xl border p-5"><h2 className="font-semibold">Platform capabilities</h2><p className="mt-2 text-sm text-muted-foreground">{snapshot.capabilities ? "Canonical capability contract available." : "Capability service unavailable."}</p></article><article className="rounded-xl border p-5"><h2 className="font-semibold">Conversation persistence</h2><p className="mt-2 text-sm text-muted-foreground">{conversation?.persistence_mode ? `${conversation.persistence_mode} conversation state reported by the backend.` : "A server thread will be created when you send the first message."}</p></article><article className="rounded-xl border p-5"><h2 className="font-semibold">Durable orchestrator</h2><p className="mt-2 text-sm text-muted-foreground">{snapshot.orchestratorState === "available" ? "Authenticated orchestrator status available." : snapshot.orchestratorState === "authentication_required" ? <><Link className="underline" to="/mission-control">Sign in at Mission Control</Link> to enable the durable orchestrator.</> : "Orchestrator status unavailable."}</p></article></section>
         <section className="grid gap-4 md:grid-cols-2 lg:grid-cols-4"><Link className="rounded-xl border p-5 hover:bg-muted" to="/relationship-matrix"><h2 className="font-semibold">Relationship Matrix</h2></Link><Link className="rounded-xl border p-5 hover:bg-muted" to="/orchid-identification"><h2 className="font-semibold">Orchid Identification</h2></Link><Link className="rounded-xl border p-5 hover:bg-muted" to="/continuum-next"><h2 className="font-semibold">Homepage Intelligence</h2></Link><Link className="rounded-xl border p-5 hover:bg-muted" to="/university"><h2 className="font-semibold">Orchid University</h2></Link></section>
         <section className="rounded-xl border p-5"><h2 className="font-semibold">Governance</h2><p className="mt-2 text-sm text-muted-foreground">Conversation can retrieve and reason, but does not automatically publish scientific knowledge, promote Candidate Knowledge, change taxonomy, or mutate the Knowledge Graph.</p></section>
