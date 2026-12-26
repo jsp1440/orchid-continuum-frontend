@@ -155,6 +155,57 @@ describe("Talk to Calyx", () => {
   });
 });
 
+describe("Talk to Calyx, when something else is going on", () => {
+  it("Speak under a reply closes the microphone, so Calyx's own words are not sent as a question", async () => {
+    await tap("Talk to Calyx");
+    await hear(QUESTION);
+    await tap("Talk to Calyx");
+    await act(async () => { recognizers[1].onstart?.(); });
+    await tap("🔊 Speak");
+    await hear("The stub velamen covers the root.", recognizers[1]);
+    expect(api.sendCalyxTurn).toHaveBeenCalledTimes(1);
+  });
+
+  it("a retry still speaks the reply, and a new Talk turn calls the retry off", async () => {
+    vi.useFakeTimers();
+    const offline = () => api.sendCalyxTurn.mockRejectedValueOnce(new CalyxApiError("network_error", "Failed to fetch"));
+    offline();
+    await tap("Talk to Calyx");
+    await hear(QUESTION);
+    expect(spoken()).toEqual([]);
+    await tap("Retry now");
+    await settle();
+    expect(spoken()).toEqual(SPOKEN);
+
+    offline();
+    await tap("Talk to Calyx");
+    await hear("first question");
+    await tap("Talk to Calyx");
+    for (let second = 0; second < 25; second += 1) await act(async () => { vi.advanceTimersByTime(1000); });
+    await settle();
+    expect(api.sendCalyxTurn).toHaveBeenCalledTimes(3);
+  });
+
+  it("a failed spoken question keeps the typed draft", async () => {
+    const box = container.querySelector("#calyx-message") as HTMLTextAreaElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(box, "my draft");
+      box.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    api.sendCalyxTurn.mockRejectedValue(new CalyxApiError("authentication_required", "Sign in required", 401));
+    await tap("Talk to Calyx");
+    await hear(QUESTION);
+    expect(box.value).toBe(`my draft\n${QUESTION}`);
+  });
+
+  it("leaving the page silences Calyx", async () => {
+    await tap("Talk to Calyx");
+    await hear(QUESTION);
+    await act(async () => { root.render(<MemoryRouter />); });
+    expect(queue).toEqual([]);
+  });
+});
+
 describe("dictation and spoken replies", () => {
   it("dictation still only fills the box", async () => {
     await tap("🎤 Voice");
@@ -196,5 +247,9 @@ describe("dictation and spoken replies", () => {
     expect(container.querySelector('[role="alert"]')).toBeNull();
     await act(async () => { vi.advanceTimersByTime(6000); });
     expect(container.querySelector('[role="alert"]')?.textContent).toContain("Tap Speak under the reply");
+
+    await tap("🔊 Speak");
+    await act(async () => { queue[0].onstart?.(); vi.advanceTimersByTime(6000); });
+    expect(container.querySelector('[role="alert"]')).toBeNull();
   });
 });

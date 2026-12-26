@@ -37,6 +37,19 @@ describe("calyxSpokenText", () => {
     );
   });
 
+  it("keeps a comparison sign and everything after it", () => {
+    const written = "Roots thin when shade is <half of full sun.\n\nThis is not reviewed and may be wrong.\n\nThey thicken at >half of full sun.";
+    expect(calyxSpokenText(written)).toBe(written.replace(/\n+/g, "\n"));
+    expect(calyxSpokenText("> 30 °C is harmful.\n- 5 °C is too cold.")).toBe("> 30 °C is harmful.\n- 5 °C is too cold.");
+    expect(calyxSpokenText("> A quoted line.")).toBe("A quoted line.");
+  });
+
+  it("leaves out every form of link without the words around it", () => {
+    expect(calyxSpokenText("See https://example.org/a—not reviewed.")).toBe("See—not reviewed.\nThe source links are on the screen.");
+    expect(calyxSpokenText("See www.example.org/a now, 10.1007/s00442-012-2575-6 too.")).toBe("See now, too.\nThe source links are on the screen.");
+    expect(calyxSpokenText('~~~calyx-map\n{"lat":1.25}\n~~~')).toBe("There is also a figure on the screen.");
+  });
+
   it("says nothing for an empty reply", () => {
     expect(calyxSpokenText(" \n ")).toBe("");
   });

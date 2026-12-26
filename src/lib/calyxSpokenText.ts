@@ -7,13 +7,15 @@
  * it is.
  */
 const MAX_CHUNK_CHARS = 200;
-const LINK = /\s*(?:[—–-]\s*)?<?(?:https?:\/\/|doi:\s*10\.)[^\s<>)\]]+>?/gi;
+const LINK = /\s*(?:[—–-]\s*)?<?(?:https?:\/\/|www\.|(?:doi:\s*)?\b10\.\d{4,9}\/)[^\s<>)\]—–]+>?/gi;
+// Named tags only: "shade is <half of full sun" is a statement, not markup.
+const TAG = /<\/?(?:i|b|u|em|strong|sub|sup|p|br|span|h\d)(?:\s+[\w:-]+="[^"\n]*")*\s*\/?>/gi;
 
 export function calyxSpokenText(content: string): string {
   let leftOutBlock = false;
   let leftOutLink = false;
   const text = content
-    .replace(/```[\s\S]*?(?:```|$)/g, () => {
+    .replace(/(```|~~~)[\s\S]*?(?:\1|$)/g, () => {
       leftOutBlock = true;
       return "\n";
     })
@@ -26,8 +28,8 @@ export function calyxSpokenText(content: string): string {
       return /[.,;:]$/.test(link) ? link.slice(-1) : "";
     })
     .replace(/\[(?:\.\.\.|…)\]/g, "Some sentences are left out here.")
-    .replace(/<\/?[a-z][^<>]*>/gi, "")
-    .replace(/^\s{0,3}(?:#{1,6}|[-*+]|>)\s+/gm, "")
+    .replace(TAG, "")
+    .replace(/^\s{0,3}(?:#{1,6}|[*+]|[->](?!\s*\d))\s+/gm, "")
     .replace(/(\*\*|__|`)/g, "")
     .replace(/(^|\s)[*_]([^*_\n]+)[*_](?=[\s.,;:!?)]|$)/g, "$1$2");
   const lines = text

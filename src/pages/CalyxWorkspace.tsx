@@ -713,7 +713,8 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
         setPendingRetry({ message: text, projectId: activeProjectId, spoken });
         setAutoRetryCountdown(NETWORK_RETRY_SECONDS);
       }
-      setMessage(text);
+      // A spoken question that failed joins a typed draft; it does not replace it.
+      setMessage((current) => (spoken && current.trim() && current.trim() !== text ? `${current.trim()}\n${text}` : text));
     } finally {
       if (submissionLockRef.current === requestId) submissionLockRef.current = null;
       if (mountedRef.current && requestIdRef.current === requestId) setSubmitting(false);
@@ -725,6 +726,7 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
   // Calyx is silent before the microphone opens, so it never hears itself, and the
   // microphone opens only from a tap: one tap, one utterance, one reply.
   function openMicrophone(invited: boolean) {
+    cancelAutoRetry();
     cancelSpeech();
     invitedTurnRef.current = invited;
     if (invited) primeSpeech();
@@ -905,7 +907,7 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
                     <div className={`rounded-2xl px-4 py-3 ${turn.role === "operator" ? "bg-primary text-primary-foreground" : "bg-muted"}`}>
                       {answer ? <CalyxMessageContent content={answer.answerText} /> : <p className="whitespace-pre-wrap text-sm leading-6">{turn.content}</p>}
                     </div>
-                    {turn.role === "calyx" && ttsSupported ? <button aria-label="Speak this reply" className="mt-1 rounded-full border px-2 py-0.5 text-xs text-muted-foreground hover:bg-muted" onClick={() => speak(turn.content)} type="button">🔊 Speak</button> : null}
+                    {turn.role === "calyx" && ttsSupported ? <button aria-label="Speak this reply" className="mt-1 rounded-full border px-2 py-0.5 text-xs text-muted-foreground hover:bg-muted" onClick={() => { closeMicrophone(); speak(turn.content); }} type="button">🔊 Speak</button> : null}
                     {answer ? <CalyxEvidencePanel evidence={answer.evidence} /> : null}
                     {turn.role === "calyx" ? <CitationList items={citations} /> : null}
                     {turn.role === "calyx" && turn.metadata?.synthesis_structure ? (
