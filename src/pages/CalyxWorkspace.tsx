@@ -462,7 +462,7 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
   const [conversations, setConversations] = useState<Array<{ conversation_id: string; title?: string | null; created_at: string; message_count?: number }>>([]);
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [autoRetryCountdown, setAutoRetryCountdown] = useState<number | null>(null);
-  const [pendingRetry, setPendingRetry] = useState<{ message: string; projectId: string } | null>(null);
+  const [pendingRetry, setPendingRetry] = useState<{ message: string; projectId: string; spoken: boolean } | null>(null);
 
   const submitElapsedSeconds = useElapsedSeconds(submitting);
   const scrollAnchorRef = useRef<HTMLDivElement | null>(null);
@@ -484,10 +484,18 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
     window.setTimeout(() => messageInputRef.current?.focus(), 0);
   }, []);
 
-  const { speak, cancel: cancelSpeech, supported: ttsSupported } = useCalyxSpeechOutput();
+  const { speak, cancel: cancelSpeech, prime: primeSpeech, speaking, error: speechOutputError, supported: ttsSupported } = useCalyxSpeechOutput();
+  // True only between a tap on "Talk to Calyx" and the one utterance it invites.
+  const invitedTurnRef = useRef(false);
+  const sendInvitedTurnRef = useRef<(transcript: string) => void>(() => undefined);
   const { state: micState, interimTranscript, error: speechInputError, startListening, stopListening } = useCalyxSpeechInput(
     useCallback((transcript: string) => {
       cancelAutoRetry();
+      if (invitedTurnRef.current) {
+        invitedTurnRef.current = false;
+        sendInvitedTurnRef.current(transcript);
+        return;
+      }
       setMessage((current) => (current ? `${current} ${transcript}`.trim() : transcript));
     }, [cancelAutoRetry]),
   );
@@ -645,7 +653,7 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
     return mountedRef.current && requestIdRef.current === requestId && conversationIdRef.current === targetConversationId && activeProjectIdRef.current === targetProjectId;
   }
 
-  const sendMessage = useCallback(async (messageOverride?: string) => {
+  const sendMessage = useCallback(async (messageOverride?: string, spoken = false) => {
     const text = (messageOverride ?? message).trim();
     if (!text || submissionLockRef.current !== null) return;
     cancelAutoRetry();
@@ -660,7 +668,10 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
     setWorkspaceStatus(null);
     setMessage((current) => (current.trim() === text ? "" : current));
     cancelSpeech();
+    invitedTurnRef.current = false;
     stopListening();
+    const readAloud = ttsSupported && (speakReplies || spoken);
+    if (readAloud) primeSpeech();
     let targetConversationId: string | null = null;
     let turnCommitted = false;
     try {
@@ -684,7 +695,7 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
       setConversation(refreshed);
       conversationIdRef.current = refreshed.conversation_id;
       void refreshConversationHistory();
-      if (speakReplies && result.answer) speak(result.answer);
+      if (readAloud && result.answer) speak(result.answer);
     } catch (error) {
       if (!isActiveLifecycleRequest(requestId, activeProjectId)) return;
       if (turnCommitted) {
@@ -699,7 +710,7 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
       setAuthRequired(isAuth);
       setConversationError(detail);
       if (isNetwork) {
-        setPendingRetry({ message: text, projectId: activeProjectId });
+        setPendingRetry({ message: text, projectId: activeProjectId, spoken });
         setAutoRetryCountdown(NETWORK_RETRY_SECONDS);
       }
       setMessage(text);
@@ -707,7 +718,23 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
       if (submissionLockRef.current === requestId) submissionLockRef.current = null;
       if (mountedRef.current && requestIdRef.current === requestId) setSubmitting(false);
     }
-  }, [cancelAutoRetry, cancelSpeech, documentContext, ensureConversation, fileTextContent, message, projectId, refreshConversationHistory, selectedAttachment, selectedDocumentText, speak, speakReplies, stopListening, uploadedFiles]);
+  }, [cancelAutoRetry, cancelSpeech, documentContext, ensureConversation, fileTextContent, message, primeSpeech, projectId, refreshConversationHistory, selectedAttachment, selectedDocumentText, speak, speakReplies, stopListening, ttsSupported, uploadedFiles]);
+
+  sendInvitedTurnRef.current = (transcript) => { void sendMessage(transcript, true); };
+
+  // Calyx is silent before the microphone opens, so it never hears itself, and the
+  // microphone opens only from a tap: one tap, one utterance, one reply.
+  function openMicrophone(invited: boolean) {
+    cancelSpeech();
+    invitedTurnRef.current = invited;
+    if (invited) primeSpeech();
+    startListening();
+  }
+
+  function closeMicrophone() {
+    invitedTurnRef.current = false;
+    stopListening();
+  }
 
   useEffect(() => {
     if (autoRetryCountdown === null) return;
@@ -720,7 +747,7 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
       return;
     }
     if (autoRetryCountdown <= 0) {
-      void sendMessage(pendingRetry.message);
+      void sendMessage(pendingRetry.message, pendingRetry.spoken);
       return;
     }
     const timeoutId = window.setTimeout(() => {
@@ -735,7 +762,7 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
     requestIdRef.current += 1;
     cancelAutoRetry();
     cancelSpeech();
-    stopListening();
+    closeMicrophone();
     conversationIdRef.current = null;
     setConversation(null);
     setMissions({});
@@ -800,7 +827,7 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
     const requestId = requestIdRef.current;
     cancelAutoRetry();
     cancelSpeech();
-    stopListening();
+    closeMicrophone();
     conversationIdRef.current = null;
     setConversation(null);
     setMissions({});
@@ -904,16 +931,19 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
                     <label className="mt-2 block font-medium" htmlFor="calyx-project">Research project ID</label>
                     <input className="mt-1 w-72 max-w-full rounded-md border bg-background px-3 py-2 text-foreground" disabled={submitting} id="calyx-project" maxLength={200} onChange={(event) => { cancelAutoRetry(); setProjectId(event.target.value); }} value={projectId} />
                   </details>
-                  {micState !== "unsupported" ? <button aria-label={micState === "listening" ? "Stop voice input" : "Start voice input"} className={`rounded-full border px-3 py-1 text-xs transition-colors disabled:opacity-50 ${micState === "listening" ? "border-destructive bg-destructive/10 text-destructive" : "hover:bg-muted"}`} disabled={submitting && micState !== "listening"} onClick={micState === "listening" ? stopListening : startListening} type="button">{micState === "listening" ? "⏹ Stop" : "🎤 Voice"}</button> : <span className="text-xs text-muted-foreground">Voice input unavailable in this browser.</span>}
+                  {micState !== "unsupported" ? <button aria-label={micState === "listening" ? "Stop voice input" : "Start voice input"} className={`rounded-full border px-3 py-1 text-xs transition-colors disabled:opacity-50 ${micState === "listening" ? "border-destructive bg-destructive/10 text-destructive" : "hover:bg-muted"}`} disabled={submitting && micState !== "listening"} onClick={() => (micState === "listening" ? closeMicrophone() : openMicrophone(false))} type="button">{micState === "listening" ? "⏹ Stop" : "🎤 Voice"}</button> : <span className="text-xs text-muted-foreground">Voice input unavailable in this browser.</span>}
+                  {micState === "idle" && ttsSupported ? <button className="min-h-11 rounded-full border border-primary px-4 py-1 text-sm font-medium hover:bg-muted disabled:opacity-50" disabled={submitting} onClick={() => openMicrophone(true)} title="Ask one question aloud. Calyx sends it, answers aloud, and then waits for your next tap." type="button">🎙 Talk to Calyx</button> : null}
+                  {speaking ? <button className="min-h-11 rounded-full border border-destructive px-4 py-1 text-sm font-medium text-destructive" onClick={cancelSpeech} type="button">⏹ Stop speaking</button> : null}
                   <button className="rounded-full border px-3 py-1 text-xs hover:bg-muted disabled:opacity-50" disabled={submitting} onClick={() => fileInputRef.current?.click()} type="button">📎 Attach</button>
                   <input accept="application/pdf,image/*,.csv,.tsv,.txt,.md,.json" aria-hidden className="sr-only" multiple onChange={handleFileChange} ref={fileInputRef} tabIndex={-1} type="file" />
-                  {ttsSupported ? <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground"><input checked={speakReplies} className="h-3 w-3" onChange={(event) => { setSpeakReplies(event.target.checked); if (!event.target.checked) cancelSpeech(); }} type="checkbox" />Speak replies</label> : <span className="text-xs text-muted-foreground">Spoken replies unavailable in this browser.</span>}
+                  {ttsSupported ? <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground"><input checked={speakReplies} className="h-3 w-3" onChange={(event) => { setSpeakReplies(event.target.checked); if (event.target.checked) primeSpeech(); else cancelSpeech(); }} type="checkbox" />Speak replies</label> : <span className="text-xs text-muted-foreground">Spoken replies unavailable in this browser.</span>}
                 </div>
                 <button className="rounded-md bg-primary px-4 py-2 font-medium text-primary-foreground disabled:opacity-50" disabled={submitting || !message.trim()} type="submit">{submitting ? "Working…" : projectMismatch ? "Start new project thread" : "Send"}</button>
               </div>
               {projectMismatch ? <p className="mt-3 text-xs text-muted-foreground">The visible thread belongs to project <strong>{normalizeProjectId(conversation?.project_id)}</strong>. Sending now starts a clean CALYX thread for <strong>{normalizedProjectId}</strong>.</p> : null}
               {speechInputError ? <p className="mt-3 text-sm text-destructive" role="alert">{speechInputError}</p> : null}
-              {conversationError ? <div className="mt-3 rounded-xl border border-destructive/20 bg-destructive/5 p-3 text-sm text-destructive" role="alert"><p>{conversationError}{authRequired ? <> · <Link className="underline" to="/mission-control">Sign in at Mission Control</Link></> : null}</p>{pendingRetry ? <div className="mt-3 flex flex-wrap items-center gap-2 text-xs"><span>Automatic retry in {autoRetryCountdown ?? NETWORK_RETRY_SECONDS}s.</span><button className="rounded-full border border-current px-3 py-1 hover:bg-background/60" onClick={() => void sendMessage(pendingRetry.message)} type="button">Retry now</button><button className="rounded-full border border-current px-3 py-1 hover:bg-background/60" onClick={cancelAutoRetry} type="button">Cancel</button></div> : null}</div> : null}
+              {speechOutputError ? <p className="mt-3 text-sm text-destructive" role="alert">{speechOutputError}</p> : null}
+              {conversationError ? <div className="mt-3 rounded-xl border border-destructive/20 bg-destructive/5 p-3 text-sm text-destructive" role="alert"><p>{conversationError}{authRequired ? <> · <Link className="underline" to="/mission-control">Sign in at Mission Control</Link></> : null}</p>{pendingRetry ? <div className="mt-3 flex flex-wrap items-center gap-2 text-xs"><span>Automatic retry in {autoRetryCountdown ?? NETWORK_RETRY_SECONDS}s.</span><button className="rounded-full border border-current px-3 py-1 hover:bg-background/60" onClick={() => void sendMessage(pendingRetry.message, pendingRetry.spoken)} type="button">Retry now</button><button className="rounded-full border border-current px-3 py-1 hover:bg-background/60" onClick={cancelAutoRetry} type="button">Cancel</button></div> : null}</div> : null}
             </form>
             {authRequired || snapshot.orchestratorState === "authentication_required" ? (
               <details className="border-t p-4 text-sm" data-testid="calyx-owner-sign-in" key={authRequired ? "needed" : "offered"} open={authRequired}>
