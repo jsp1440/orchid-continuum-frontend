@@ -238,7 +238,7 @@ describe("CALYX speak client against speak_routes.py-shaped responses (contract 
     expect(turnCall[0]).toBe(`${CALYX_BACKEND_BASE_URL}/api/calyx/speak/conversations/${CONVERSATION_ID}/turns`);
     expect(turnCall[1].method).toBe("POST");
     expect(JSON.parse(turnCall[1].body)).toEqual({
-      message: "hello calyx", project_id: "calyx-speak", context: {}, research_mode: "auto", retrieval_limit: 20,
+      message: "hello calyx", project_id: "calyx-speak", context: {}, research_mode: "auto", generative_mode: "never", retrieval_limit: 20,
     });
     expect(getCall[0]).toBe(`${CALYX_BACKEND_BASE_URL}/api/calyx/speak/conversations/${CONVERSATION_ID}`);
     for (const [, init] of fetchStub.mock.calls) expect(init.credentials).toBe("include");
