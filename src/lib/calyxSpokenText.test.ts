@@ -50,6 +50,10 @@ describe("calyxSpokenText", () => {
     expect(calyxSpokenText('~~~calyx-map\n{"lat":1.25}\n~~~')).toBe("There is also a figure on the screen.");
   });
 
+  it("a stray ~~~ in a sentence does not silence the rest", () => {
+    expect(calyxSpokenText("About ~~~ half.\nIt is not reviewed.")).toBe("About ~~~ half.\nIt is not reviewed.");
+  });
+
   it("says nothing for an empty reply", () => {
     expect(calyxSpokenText(" \n ")).toBe("");
   });

@@ -666,7 +666,7 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
     setAuthRequired(false);
     setOwnerNotice(null);
     setWorkspaceStatus(null);
-    setMessage((current) => (current.trim() === text ? "" : current));
+    setMessage((current) => (current.trim() === text ? "" : current.endsWith(`\n${text}`) ? current.slice(0, -text.length - 1) : current));
     cancelSpeech();
     invitedTurnRef.current = false;
     stopListening();

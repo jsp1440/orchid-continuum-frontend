@@ -192,10 +192,23 @@ describe("Talk to Calyx, when something else is going on", () => {
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(box, "my draft");
       box.dispatchEvent(new Event("input", { bubbles: true }));
     });
-    api.sendCalyxTurn.mockRejectedValue(new CalyxApiError("authentication_required", "Sign in required", 401));
+    vi.useFakeTimers();
+    const wait = async () => {
+      for (let second = 0; second < 21; second += 1) await act(async () => { vi.advanceTimersByTime(1000); });
+      await settle();
+    };
+    const offline = () => api.sendCalyxTurn.mockRejectedValueOnce(new CalyxApiError("network_error", "Failed to fetch"));
+    offline();
     await tap("Talk to Calyx");
     await hear(QUESTION);
     expect(box.value).toBe(`my draft\n${QUESTION}`);
+    offline();
+    await wait();
+    expect(api.sendCalyxTurn).toHaveBeenCalledTimes(2);
+    expect(box.value).toBe(`my draft\n${QUESTION}`);
+    await wait();
+    expect(box.value).toBe("my draft");
+    expect(spoken()).toEqual(SPOKEN);
   });
 
   it("leaving the page silences Calyx", async () => {

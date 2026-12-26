@@ -15,7 +15,7 @@ export function calyxSpokenText(content: string): string {
   let leftOutBlock = false;
   let leftOutLink = false;
   const text = content
-    .replace(/(```|~~~)[\s\S]*?(?:\1|$)/g, () => {
+    .replace(/```[\s\S]*?(?:```|(?![\s\S]))|^~~~[\s\S]*?(?:^~~~|(?![\s\S]))/gm, () => {
       leftOutBlock = true;
       return "\n";
     })
