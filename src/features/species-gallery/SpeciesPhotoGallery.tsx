@@ -83,7 +83,7 @@ function PhotoCredit({ photo, compact = false }: { photo: GalleryImage; compact?
   const nonCommercial = photo.licence_class === 'noncommercial' || photo.commercial_use === false;
   const text = compact ? 'text-[11px]' : 'text-[12px]';
   return (
-    <div data-testid="photo-credit" className={`mt-2 font-body ${text} text-[#cfc8b8]/80 leading-snug space-y-0.5`}>
+    <div data-testid="photo-credit" className={`mt-2 font-body ${text} text-[#cfc8b8]/80 leading-snug space-y-0.5 [overflow-wrap:anywhere]`}>
       {photo.attribution && (
         <div>
           <span className="text-[#cfc8b8]/55">Credit: </span>
