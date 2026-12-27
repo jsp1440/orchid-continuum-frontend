@@ -76,8 +76,6 @@ export const ROUTER_AUTHENTICATED_ROUTE_PATTERNS = [
   '/literature',
   '/literature/:paperId',
   '/mission-control/calyx',
-  '/mission-control',
-  '/orchid-continuum-mission-control',
   '/mission-control/intelligence-center',
   '/intelligence-center',
   '/mission-control/science',
@@ -95,6 +93,10 @@ export const ROUTER_AUTHENTICATED_ROUTE_PATTERNS = [
 ] as const;
 
 export const COMPONENT_AUTHORIZED_ROUTE_PATTERNS = [
+  // Public cross-origin handoff; legacy query subviews gate internally.
+  // Existing control panel performs OIDC/MFA and its own role authorization.
+  '/mission-control',
+  '/orchid-continuum-mission-control',
   '/account',
   '/university/review',
   // Literature review: public items, but each page renders the reviewer-token
