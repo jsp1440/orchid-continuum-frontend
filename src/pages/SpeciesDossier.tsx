@@ -468,7 +468,7 @@ const SpeciesDossier: React.FC = () => {
         <section className="max-w-[1100px] mx-auto px-6 lg:px-10">
           <Link
             to="/species"
-            className="inline-flex items-center gap-2 font-mono text-[10px] tracking-[0.24em] uppercase text-[#cfc8b8]/55 hover:text-[#c9a24a] transition-colors mb-8"
+            className="inline-flex items-center gap-2 font-mono text-[10px] tracking-[0.24em] uppercase text-[#cfc8b8]/75 hover:text-[#c9a24a] transition-colors mb-8"
           >
             <ArrowLeft className="h-3.5 w-3.5" /> Back to species search
           </Link>
@@ -495,7 +495,7 @@ const SpeciesDossier: React.FC = () => {
                         className="h-9 w-9 text-[#c9a24a]/40 mb-3"
                         strokeWidth={1.2}
                       />
-                      <div className="font-mono text-[10px] tracking-[0.24em] uppercase text-[#c9a24a]/70">
+                      <div className="font-mono text-[10px] tracking-[0.24em] uppercase text-[#c9a24a]/90">
                         Awaiting record imagery
                       </div>
                     </div>
@@ -869,7 +869,7 @@ function Block({
 function Field({ label, value }: { label: string; value?: string | null }) {
   return (
     <div>
-      <dt className="font-mono text-[9px] tracking-[0.18em] uppercase text-[#7a7466]">
+      <dt className="font-mono text-[9px] tracking-[0.18em] uppercase text-[#8f897a]">
         {label}
       </dt>
       <dd className="mt-1 font-body text-[14px] text-[#faf7f2]">
@@ -881,7 +881,7 @@ function Field({ label, value }: { label: string; value?: string | null }) {
 
 function Empty({ children }: { children: React.ReactNode }) {
   return (
-    <div className="font-mono text-[10px] tracking-[0.16em] uppercase text-[#7a7466]">
+    <div className="font-mono text-[10px] tracking-[0.16em] uppercase text-[#8f897a]">
       {children}
     </div>
   );
