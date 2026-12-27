@@ -5,6 +5,7 @@ import {
   dossierFailureReason,
   fetchSpeciesDossier,
   parseSpeciesDossierEnvelope,
+  resolveFederatedSpecies,
 } from './speciesDossier';
 
 /**
@@ -344,5 +345,39 @@ describe('fetchSpeciesDossier', () => {
     expect(error).toBe(readFailure);
     expect(error).not.toBeInstanceOf(SpeciesDossierRequestError);
     expect(dossierFailureReason(error)).toBe('service_unavailable');
+  });
+});
+
+describe('resolveFederatedSpecies boundary', () => {
+  const answer = (body: string, status = 200, type = 'application/json') =>
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(body, { status, headers: { 'content-type': type } })));
+  const failure = () => resolveFederatedSpecies({ name: 'Exemplum fictum' }).then(
+    () => null,
+    (error: unknown) => ({ reason: dossierFailureReason(error), status: (error as SpeciesDossierRequestError).status }),
+  );
+
+  it.each([
+    ['an SPA shell instead of JSON', '<!doctype html><title>app</title>'],
+    ['truncated JSON', '{"status":"resol'],
+    ['an unknown status', '{"status":"maybe"}'],
+    ['a resolved answer with no taxon', '{"status":"resolved","taxon_id":null}'],
+    ['an ambiguous answer with a malformed candidate', '{"status":"ambiguous","candidates":[{"taxon_id":"1"}]}'],
+  ])('reports %s as invalid_contract, not as an outage or an absence', async (_label, body) => {
+    answer(body);
+    expect(await failure()).toEqual({ reason: 'invalid_contract', status: 200 });
+  });
+
+  it('keeps a real outage as service_unavailable', async () => {
+    answer('{"detail":"down"}', 503);
+    expect(await failure()).toEqual({ reason: 'service_unavailable', status: 503 });
+  });
+
+  it('passes the published answers through untouched', async () => {
+    const ambiguous = {
+      status: 'ambiguous',
+      candidates: [{ taxon_id: '40447', accepted_name: 'Exemplum fictum', match_state: 'accepted_name' }],
+    };
+    answer(JSON.stringify(ambiguous));
+    expect(await resolveFederatedSpecies({ name: 'Exemplum fictum' })).toEqual(ambiguous);
   });
 });

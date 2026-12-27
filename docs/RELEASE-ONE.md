@@ -51,3 +51,34 @@ On desktop, tablet and phone follow a rights-cleared photograph from / through
 Calyx to an openable supporting record. Record the URL, build SHA, date, source,
 reviewer and outcome without copying protected data. If the site fails, restore
 its previous review build and route settings. Do not promote on local proof alone.
+
+## Photographs, dossier and graph on the review host
+
+Measured on 27 December 2026 at `982cf644`: Calyx answered the dossier and name
+resolver reads, but sent no `Access-Control-Allow-Origin` for the review origin,
+so the browser discarded them and the page said "Unavailable". The homepage
+photographs and genus graph failed the same way. The Calyx allowlist grants
+credentials and is shared with Mission Control, so the review host is not added
+to it. Instead, build the review site with
+`VITE_CALYX_PUBLIC_READ_BASE=/calyx-public` and add exactly these rewrites above
+`/*`. Do not replace them with a wildcard: that would proxy private routes.
+
+| Source | Destination |
+| --- | --- |
+| /calyx-public/api/media/genus/:genus | https://orchid-calyx-backend.onrender.com/api/media/genus/:genus |
+| /calyx-public/api/media/genus/:genus/species-page | https://orchid-calyx-backend.onrender.com/api/media/genus/:genus/species-page |
+| /calyx-public/api/platform/homepage/genus/:genus/species-exhibit | https://orchid-calyx-backend.onrender.com/api/platform/homepage/genus/:genus/species-exhibit |
+| /calyx-public/api/platform/federation/resolve-species | https://orchid-calyx-backend.onrender.com/api/platform/federation/resolve-species |
+| /calyx-public/api/platform/species/:id/dossier | https://orchid-calyx-backend.onrender.com/api/platform/species/:id/dossier |
+| /calyx-public/api/platform/species/:id/evidence-manifest | https://orchid-calyx-backend.onrender.com/api/platform/species/:id/evidence-manifest |
+| /calyx-public/api/platform/species/:id/checklist-statements | https://orchid-calyx-backend.onrender.com/api/platform/species/:id/checklist-statements |
+| /calyx-public/api/knowledge-graph/genus/:genus | https://orchid-calyx-backend.onrender.com/api/knowledge-graph/genus/:genus |
+| /calyx-public/api/knowledge-graph/node/:id | https://orchid-calyx-backend.onrender.com/api/knowledge-graph/node/:id |
+| /calyx-public/api/knowledge-graph/taxon/:id/images | https://orchid-calyx-backend.onrender.com/api/knowledge-graph/taxon/:id/images |
+
+```sh
+REVIEW_URL=https://orchid-visitor-journey-review.onrender.com npm run verify:review-public-reads
+```
+
+Asking Calyx a question needs a signed-in session on an allowed origin, so the
+review host shows the Calyx page and its evidence but cannot return an answer.

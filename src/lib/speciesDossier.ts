@@ -369,6 +369,19 @@ export async function fetchSpeciesAtlas(
   return readJson<SpeciesAtlasEnvelope>(response);
 }
 
+const INVALID_RESOLVER_CONTRACT = 'The species name resolver response did not match its published contract.';
+const RESOLVER_STATUSES: readonly unknown[] = ['resolved', 'ambiguous', 'unresolved', 'invalid'];
+
+/** The fields the journey decides identity on. Anything else is left as the backend sent it. */
+function isResolverAnswer(value: unknown): value is FederationResolveResult {
+  if (!isRecord(value) || !RESOLVER_STATUSES.includes(value.status)) return false;
+  if (value.status === 'resolved') return nonEmptyString(value.taxon_id);
+  if (value.status !== 'ambiguous') return true;
+  return isRecordArray(value.candidates) && (value.candidates as Record<string, unknown>[]).every(
+    (candidate) => nonEmptyString(candidate.taxon_id) && nonEmptyString(candidate.accepted_name),
+  );
+}
+
 export async function resolveFederatedSpecies(
   params: {
     name?: string;
@@ -389,7 +402,22 @@ export async function resolveFederatedSpecies(
     `${CALYX_BACKEND_BASE_URL}/api/platform/federation/resolve-species?${query.toString()}`,
     { signal },
   );
-  return readJson<FederationResolveResult>(response);
+  let payload: unknown;
+  try {
+    payload = await readJson<unknown>(response);
+  } catch (error) {
+    // As for the dossier: only a body that is not JSON is a contract failure. A read that broke
+    // mid-stream, an abort or an HTTP failure keeps its own meaning.
+    if (!(error instanceof SyntaxError)) throw error;
+    payload = null;
+  }
+  if (!isResolverAnswer(payload)) {
+    throw new SpeciesDossierRequestError(INVALID_RESOLVER_CONTRACT, {
+      status: response.status,
+      invalidContract: true,
+    });
+  }
+  return payload;
 }
 
 export type SectionExcerpt = {
@@ -460,7 +488,7 @@ export function sectionMessage(section: DossierSection): string {
  *   subject (by the exact-name rule below, or by the backend's own 409), so it is withheld;
  * - `service_unavailable`: the backend could not be reached or could not answer, so whether a
  *   dossier exists is not known;
- * - `invalid_contract`: the backend answered 200 with a body that is not the dossier contract;
+ * - `invalid_contract`: the backend answered 200 with a body that is not the published contract;
  * - `no_subject`: neither a route id nor a subject name was given to look up.
  */
 export type DossierUnavailableReason =

@@ -525,6 +525,7 @@ function ResultList({ points, onSelect, layerMatch }: { points: AtlasOccurrenceP
 }
 
 function SpeciesCardOverlay({ selected, record, onClose }: { selected: AtlasOccurrencePoint; record: AtlasSpeciesRecord | null; onClose: () => void }) {
+  const speciesHref = atlasCardSpeciesHref(selected.canonicalName);
   return (
     <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/65 backdrop-blur-sm p-0 md:p-6" onClick={onClose}>
       <div className="relative w-full md:max-w-4xl max-h-[92vh] overflow-y-auto bg-[#0a1224] border border-white/10 rounded-t-2xl md:rounded-2xl shadow-2xl" onClick={(e) => e.stopPropagation()}>
@@ -551,7 +552,11 @@ function SpeciesCardOverlay({ selected, record, onClose }: { selected: AtlasOccu
             <div className="mt-5 pt-4 border-t border-white/[0.06] font-mono text-[9px] tracking-[0.22em] uppercase text-[#5e5a4e]">{record?.sourceCredit ?? 'Orchid Continuum approved library'}</div>
             <div className="mt-6 flex flex-wrap gap-2 items-center">{(selected.sourceRecordId || record?.sourceRecordId || selected.dataset) && <SourceCitation {...occurrenceSource(selected, record)} occurrenceId={selected.id} />}</div>
             <div className="mt-5 flex flex-wrap gap-3">
-              <Link to={atlasCardSpeciesHref(selected.canonicalName, selected.taxonomyId ?? record?.taxonomyId)} className="font-mono text-[11px] tracking-[0.22em] uppercase px-5 py-2.5 rounded-full bg-[#c9a24a] text-[#14140a] hover:bg-[#deb866] transition-colors inline-flex items-center gap-2">Open Species Card</Link>
+              {speciesHref ? (
+                <Link to={speciesHref} className="font-mono text-[11px] tracking-[0.22em] uppercase px-5 py-2.5 rounded-full bg-[#c9a24a] text-[#14140a] hover:bg-[#deb866] transition-colors inline-flex items-center gap-2">Open Species Card</Link>
+              ) : (
+                <span data-testid="atlas-card-identity-unconfirmed" className="font-body text-[12px] text-[#cfc8b8]/85 self-center">This record does not name one species, so no species card is linked.</span>
+              )}
               <Link to={`/ecosystems/${encodeURIComponent(selected.taxonomyId ?? record?.taxonomyId ?? canonicalSlug(selected.canonicalName))}`} className="font-mono text-[11px] tracking-[0.22em] uppercase px-5 py-2.5 rounded-full border border-white/20 text-[#faf7f2] hover:border-[#c9a24a]/60 hover:text-[#c9a24a] transition-colors">View Habitat Journey</Link>
               {selected.habitat && <Link to={`/habitats/${encodeURIComponent(canonicalSlug(selected.habitat))}`} className="font-mono text-[11px] tracking-[0.22em] uppercase px-5 py-2.5 rounded-full border border-white/20 text-[#faf7f2] hover:border-[#c9a24a]/60 hover:text-[#c9a24a] transition-colors">Open biome</Link>}
             </div>

@@ -4,6 +4,7 @@
  */
 
 import { calyxRelativePath, requestUrlOf } from './calyxOrigin';
+import { calyxPublicReadBase, calyxPublicReadUrl } from './calyxPublicRead';
 
 const env = import.meta.env as Record<string, string | undefined>;
 
@@ -24,6 +25,12 @@ export const CALYX_BACKEND_BASE_URL = (
   env.VITE_MISSION_CONTROL_BACKEND_URL ||
   'https://orchid-calyx-backend.onrender.com'
 ).replace(/\/$/, '');
+
+/** Review builds only; null in production. See calyxPublicRead.ts. */
+export const CALYX_PUBLIC_READ_BASE = calyxPublicReadBase(env.VITE_CALYX_PUBLIC_READ_BASE);
+if ((env.VITE_CALYX_PUBLIC_READ_BASE ?? '').trim() && !CALYX_PUBLIC_READ_BASE) {
+  console.warn('[backendConfig] VITE_CALYX_PUBLIC_READ_BASE was rejected; it must be a plain same-origin path.');
+}
 
 export const KNOWLEDGE_GRAPH_ENABLED =
   (env.VITE_ENABLE_KNOWLEDGE_GRAPH || '').trim().toLowerCase() === 'true';
@@ -177,6 +184,13 @@ function installOwnerSessionTransport(): void {
 
     const headers = new Headers(input instanceof Request ? input.headers : undefined);
     new Headers(init.headers).forEach((value, key) => headers.set(key, value));
+
+    // A review build sends the journey's public GETs through its own origin, before any owner
+    // credential is considered. A caller that authenticates itself is never diverted.
+    const publicReadUrl = input instanceof Request || headers.has('Authorization')
+      ? null
+      : calyxPublicReadUrl(CALYX_PUBLIC_READ_BASE, { url: originalUrl, calyxPath, method: originalMethod });
+    if (publicReadUrl) return nativeFetch(publicReadUrl, { ...init, headers, credentials: 'omit' });
 
     const existingBearer = readOwnerBearerToken();
     if (isCalyxRequest && existingBearer && !isOwnerLogin && !headers.has('Authorization')) {

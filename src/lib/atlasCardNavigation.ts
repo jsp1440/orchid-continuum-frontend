@@ -1,23 +1,18 @@
-import { canonicalSlug } from '@/lib/orchidContinuum';
 import { speciesPageHref } from '@/lib/speciesDossier';
 import { resolveSpeciesDossierCanonicalSubject } from '@/lib/speciesDossierAtlasNavigation';
 
 /**
- * Where an Atlas record card's "Open Species Card" goes.
+ * Where an Atlas record card's "Open Species Card" goes, or null for no link.
  *
  * An occurrence row's taxonomy id comes from the occurrence tables, which are
  * not the id space the species dossier route resolves, so linking by that id
- * can open another taxon's dossier or none (the same defect frontend #1027
- * fixes on the Atlas Next card). When the record carries a bounded canonical
- * binomial, the card links to the dossier by that name, the way every other
- * species link does. Only a record with no usable name keeps the old id link.
+ * can open another taxon's dossier (the defect frontend #1027 fixes on the
+ * Atlas Next card). Only a bounded canonical binomial identifies the species;
+ * a genus-only, placeholder, missing or malformed name gives no link.
  */
-export function atlasCardSpeciesHref(
-  canonicalName: string | null | undefined,
-  fallbackId: string | null | undefined,
-): string {
+export function atlasCardSpeciesHref(canonicalName: string | null | undefined): string | null {
   const subject = resolveSpeciesDossierCanonicalSubject({ canonicalName: canonicalName ?? null });
   // 'Unknown taxon' is the occurrence mapper's placeholder, not a binomial.
-  if (subject && subject.genus !== 'Unknown') return speciesPageHref(subject.taxon, subject.taxon);
-  return `/species/${encodeURIComponent(fallbackId ?? canonicalSlug(String(canonicalName ?? '')))}`;
+  if (!subject || subject.genus === 'Unknown') return null;
+  return speciesPageHref(subject.taxon, subject.taxon);
 }

@@ -1,0 +1,12 @@
+[
+  "/api/media/genus/:genus",
+  "/api/media/genus/:genus/species-page",
+  "/api/platform/homepage/genus/:genus/species-exhibit",
+  "/api/platform/federation/resolve-species",
+  "/api/platform/species/:id/dossier",
+  "/api/platform/species/:id/evidence-manifest",
+  "/api/platform/species/:id/checklist-statements",
+  "/api/knowledge-graph/genus/:genus",
+  "/api/knowledge-graph/node/:id",
+  "/api/knowledge-graph/taxon/:id/images"
+]
