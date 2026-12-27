@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import JourneyState from '@/components/journey/JourneyState';
+import DossierGraphRelations from '@/features/species-gallery/DossierGraphRelations';
+import { dossierGraphRelations } from '@/lib/dossierGraphRelations';
 import EvidenceManifestPanel from '@/features/species-gallery/EvidenceManifestPanel';
 import {
   fetchSpeciesDossier,
@@ -91,6 +93,8 @@ export default function SpeciesArrivalEvidence({ taxon }: { taxon: string }) {
   const visitorsRecord = state?.taxon === taxon ? state.openedRecord : undefined;
   const genus = taxon.split(' ', 1)[0];
   const graphHref = publicKnowledgeGraphHref(genus);
+  const relations = resolution?.state === 'resolved'
+    ? dossierGraphRelations(resolution.dossier.knowledge_graph) : null;
   // When the visitor's own record cannot be read, the other record of this name can still be chosen.
   const otherRecord = visitorsRecord
     ? [{ label: 'Choose on the Species Dossier', to: speciesPageHrefForMedia(taxon, null) }] : [];
@@ -132,6 +136,12 @@ export default function SpeciesArrivalEvidence({ taxon }: { taxon: string }) {
               ) : null}
             </p>
             <EvidenceManifestPanel dossier={resolution.dossier} />
+            {relations ? (
+              <div data-testid="calyx-species-evidence-relations">
+                <h3 className="text-sm font-semibold">Relations recorded in the Species Dossier</h3>
+                <DossierGraphRelations relations={relations} />
+              </div>
+            ) : null}
             {graphHref ? (
               <p className="text-xs" data-testid="calyx-species-evidence-graph">
                 <Link

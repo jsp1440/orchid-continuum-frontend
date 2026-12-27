@@ -47,6 +47,8 @@ import JourneyState from '@/components/journey/JourneyState';
 import '@/components/journey/journey-state.css';
 import { recordOpenedDossier } from '@/lib/openedDossierRecord';
 import { dossierNameStanding } from '@/lib/dossierNameStanding';
+import DossierGraphRelations from '@/features/species-gallery/DossierGraphRelations';
+import { dossierGraphRelations } from '@/lib/dossierGraphRelations';
 import EvidenceManifestPanel from '@/features/species-gallery/EvidenceManifestPanel';
 
 const EVIDENCE_STATE_LABEL: Record<EvidenceState, string> = {
@@ -901,7 +903,7 @@ function EvidenceReceiptCard({ receipt }: { receipt: EvidenceReceipt }) {
   return (
     <li
       data-testid="evidence-receipt"
-      className="rounded-lg border border-white/[0.06] bg-[#0a0d1c]/60 p-3"
+      className="rounded-lg border border-white/[0.06] bg-[#0a0d1c]/60 p-3 [overflow-wrap:anywhere]"
     >
       <div className="flex items-center justify-between gap-2">
         <span className="font-body text-[12px] text-[#faf7f2]">
@@ -952,6 +954,9 @@ function DossierSectionBlock({
   section: DossierSection;
   className?: string;
 }) {
+  // Paired relations carry their own source, so their receipts are not listed a second time.
+  const relations = dossierGraphRelations(section);
+  const receipts = relations ? section.receipts.slice(relations.length) : section.receipts;
   return (
     <div
       data-testid="dossier-section"
@@ -986,9 +991,12 @@ function DossierSectionBlock({
           ))}
         </dl>
       )}
-      {section.receipts.length > 0 && (
+      {relations && (
+        <div className="text-[#cfc8b8]"><DossierGraphRelations relations={relations} /></div>
+      )}
+      {receipts.length > 0 && (
         <ul className="mt-3 space-y-2">
-          {section.receipts.map((receipt, i) => (
+          {receipts.map((receipt, i) => (
             <EvidenceReceiptCard key={`${receipt.source_id}-${i}`} receipt={receipt} />
           ))}
         </ul>
