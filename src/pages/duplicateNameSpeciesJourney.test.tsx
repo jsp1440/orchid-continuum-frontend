@@ -173,6 +173,12 @@ describe.each(DUPLICATES)('%s, held by records %s and %s', (species, chosen, oth
     records = { [chosen]: species, [other]: species };
   });
 
+  it('does not choose between conflicting candidate parameters', async () => {
+    open(`${byName(species)}&dossierCandidate=${chosen}&dossierCandidate=${other}`);
+    expect(await screen.findByTestId('dossier-ambiguous')).toBeTruthy();
+    expect(requests.some(url => url.includes(`/species/${chosen}/dossier`))).toBe(false);
+  });
+
   it('IMPROVE: Calyx continues on the record the Featured Genus link opened', async () => {
     open(`${byName(species)}&dossierCandidate=${chosen}`);
     const evidence = await throughAtlasToCalyx();

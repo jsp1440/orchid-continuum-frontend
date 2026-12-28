@@ -189,6 +189,7 @@ afterEach(() => {
 });
 
 type PublicItem = {
+  taxonomy_id: string;
   id: string;
   scientific_name: string;
   source_dataset: string;
@@ -262,7 +263,7 @@ describe('Living Atlas discovery path: homepage → Featured Genus → dossier �
 
     // The card goes back to the dossier by name, and shows no coordinate or locality.
     expect(within(card).getByRole('link', { name: 'Open Species Card' }).getAttribute('href')).toBe(
-      '/species/Phalaenopsis%20amabilis?name=Phalaenopsis%20amabilis',
+      `/species/Phalaenopsis%20amabilis?name=Phalaenopsis%20amabilis&dossierCandidate=${item!.taxonomy_id}`,
     );
     expect(within(card).getByTestId('atlas-location-notice').textContent).toMatch(/Location generalised to ~\d+ km/);
     // The notice explains that locality text is withheld; no coordinate is shown.

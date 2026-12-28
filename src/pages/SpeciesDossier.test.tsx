@@ -661,9 +661,9 @@ describe('dossier subject identity across id spaces', () => {
       },
       knowledge_graph: emptySection({ state: 'available', summary: 'Caladenia relations.' }),
     });
-  const labiata = () =>
+  const labiata = (id = '7904') =>
     dossier({
-      identity: { ...dossier().identity, taxon_id: '7904' },
+      identity: { ...dossier().identity, taxon_id: id },
       knowledge_graph: emptySection({ state: 'available', summary: 'Labiata relations.' }),
     });
 
@@ -770,7 +770,7 @@ describe('dossier subject identity across id spaces', () => {
     // The route id keys a different species; the second candidate's dossier is
     // the named subject — the same governed contract as the initial resolve.
     mocks.fetchSpeciesDossier.mockImplementation(async (id: string) =>
-      id === '6056' ? caladenia() : labiata(),
+      id === '6056' ? caladenia() : labiata(id),
     );
     mocks.resolveFederatedSpecies.mockImplementation(async (params: { name?: string }) =>
       params.name
@@ -794,7 +794,7 @@ describe('dossier subject identity across id spaces', () => {
             incoming_name: null,
             matched_name: 'Cattleya labiata',
             match_state: 'accepted_name',
-            taxon_id: '7904',
+            taxon_id: '34325',
             canonical_dossier_url: null,
             candidates: [],
             partner_slug: null,
@@ -838,7 +838,7 @@ describe('dossier subject identity across id spaces', () => {
       partners: [{ fungal_taxon: 'Wrong route fungus' }],
     });
     mocks.fetchSpeciesDossier.mockImplementation(async (id: string) =>
-      id === '6056' ? caladenia() : labiata(),
+      id === '6056' ? caladenia() : labiata(id),
     );
     mocks.resolveFederatedSpecies.mockResolvedValue({
       status: 'ambiguous',
