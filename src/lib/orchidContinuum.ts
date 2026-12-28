@@ -84,6 +84,8 @@ export interface SpeciesTraits {
 }
 
 export interface AtlasOccurrencePoint {
+  /** Calyx public.orchid_taxonomy.id only, never a species slug or occurrence ID. */
+  dossierCandidate?: string;
   /** atlas_occurrences.id (uuid) OR `${speciesId}:${idx}` for curated points. */
   id: string;
   speciesId?: string;
@@ -260,6 +262,8 @@ interface PublicLocationMeta {
 }
 
 interface AtlasOccurrenceRow {
+  /** Calyx public.orchid_taxonomy.id only, never a species slug or occurrence ID. */
+  dossierCandidate?: string;
   /** Present on every row served by the backend's public route. */
   public_location?: PublicLocationMeta;
   conservation_status?: string | null;
@@ -422,6 +426,7 @@ export const ATLAS_MAX_PAGES = 100;
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 interface PublicOccurrenceItem {
+  taxonomy_id?: string | null;
   id: string;
   scientific_name: string | null;
   accepted_name: string | null;
@@ -446,6 +451,8 @@ interface PublicOccurrenceItem {
 }
 
 interface PublicOccurrencePage {
+  schema?: string;
+  source?: string;
   total: number | null;
   offset: number;
   scanned: number;
@@ -467,11 +474,15 @@ function capitalisedGenus(genus: string | null | undefined): string | null {
  * the server computed; locality, habitat text and coordinate uncertainty are
  * never present because the server never sends them.
  */
-function publicItemToRow(item: PublicOccurrenceItem): AtlasOccurrenceRow | null {
+function publicItemToRow(item: PublicOccurrenceItem, page: PublicOccurrencePage): AtlasOccurrenceRow | null {
   const loc = item.location;
   if (!loc || typeof loc.cell_lat !== 'number' || typeof loc.cell_lng !== 'number') return null;
   return {
     id: String(item.id),
+    // Only this Calyx feed joins taxonomy_id to the dossier's orchid_taxonomy table.
+    dossierCandidate: page.schema === 'oc.atlas-public-occurrences.v1' && page.source === 'public.orchid_occurrence'
+      && typeof item.taxonomy_id === 'string' && /^[1-9]\d{0,17}$/.test(item.taxonomy_id)
+      ? item.taxonomy_id : undefined,
     scientific_name: item.scientific_name ?? [item.genus, item.species].filter(Boolean).join(' '),
     accepted_name: item.accepted_name ?? null,
     genus: capitalisedGenus(item.genus),
@@ -521,6 +532,8 @@ async function fetchAtlasPageWithRetry(
         const body = (await res.json()) as Partial<PublicOccurrencePage>;
         if (body && Array.isArray(body.items)) {
           return {
+            schema: body.schema,
+            source: body.source,
             total: typeof body.total === 'number' ? body.total : null,
             offset: typeof body.offset === 'number' ? body.offset : offset,
             scanned: typeof body.scanned === 'number' ? body.scanned : body.items.length,
@@ -709,7 +722,7 @@ async function loadAtlasRows(): Promise<AtlasOccurrenceRow[]> {
 
     const append = (page: PublicOccurrencePage) => {
       for (const item of page.items) {
-        const row = publicItemToRow(item);
+        const row = publicItemToRow(item, page);
         if (row) rows.push(row);
       }
     };
@@ -1024,6 +1037,10 @@ function atlasRowToPoint(
     genus,
     species,
     canonicalName: canonical,
+    dossierCandidate: !HYBRID_SCIENTIFIC_NAME.test(row.scientific_name)
+      && (!row.accepted_name || row.accepted_name.toLowerCase() === canonical.toLowerCase())
+      && row.scientific_name.split(/\s+/).slice(0, 2).join(' ').toLowerCase() === canonical.toLowerCase()
+      ? row.dossierCandidate : undefined,
     hybridUnderSpeciesName: HYBRID_SCIENTIFIC_NAME.test(row.scientific_name) && !HYBRID_SCIENTIFIC_NAME.test(canonical),
     country: row.country ?? linkedSpecies?.region ?? 'Unknown',
     countries:
@@ -1437,7 +1454,7 @@ export async function fetchAtlasGenusSample(genus: string, signal: AbortSignal) 
   for (const item of page.items.slice(0, 500)) {
     if (!item || item.id == null || !item.location || !Number.isFinite(item.location.cell_deg) ||
         item.location.cell_deg <= 0) continue;
-    const row = publicItemToRow(item);
+    const row = publicItemToRow(item, page);
     if (!row || !Number.isFinite(row.lat) || !Number.isFinite(row.lng) ||
         Math.abs(row.lat) > 90 || Math.abs(row.lng) > 180) continue;
     const point = atlasRowToPoint(row);
@@ -1496,7 +1513,7 @@ export function fetchAtlasGenusPoints(genus: string): Promise<AtlasGenusLoad> {
       }
       pages += 1;
       for (const item of page.items) {
-        const row = publicItemToRow(item);
+        const row = publicItemToRow(item, page);
         if (!row) continue;
         const linked = row.species_id ? speciesById.get(row.species_id) : undefined;
         points.push(atlasRowToPoint(row, linked, mycoIdx, consIdx));

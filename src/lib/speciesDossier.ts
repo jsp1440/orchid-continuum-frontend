@@ -600,7 +600,8 @@ export async function resolveDossierForSubjectOutcome(
     routeReason = dossierFailureReason(error);
   }
   const subject = subjectName?.trim() || null;
-  if (byRoute && (!subject || isSubject(byRoute, subject))) {
+  if (byRoute && (!/^\d+$/.test(routeId) || byRoute.identity?.taxon_id === routeId)
+      && (!subject || isSubject(byRoute, subject))) {
     return result({ state: 'resolved', dossier: byRoute, via: 'route_id' });
   }
   // A failed identifying read remains a failure, including a 404. The reason
@@ -634,7 +635,7 @@ export async function resolveDossierForSubjectOutcome(
       return failure(error);
     }
   }
-  return isSubject(dossier, subject)
+  return dossier.identity?.taxon_id === resolution.taxon_id && isSubject(dossier, subject)
     ? result({ state: 'resolved', dossier, via: 'subject_name' })
     : { ...noMatch(), reason: 'identity_mismatch' };
 }

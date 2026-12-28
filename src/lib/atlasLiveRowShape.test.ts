@@ -30,9 +30,10 @@ import {
   fetchAtlasGenusSample,
   resetOrchidContinuumCaches,
 } from '@/lib/orchidContinuum';
+import { atlasCardSpeciesHref } from './atlasCardNavigation';
 import { atlasSensitivityResolution, resolveAtlasLocation } from '@/lib/atlasLocalitySafety';
 
-type Row = { scientific_name: string; genus: string | null; species: string | null };
+type Row = { taxonomy_id?: unknown; accepted_name?: string; scientific_name: string; genus: string | null; species: string | null };
 const ROWS: Row[] = [
   { scientific_name: 'Vanilla planifolia Andrews', genus: 'vanilla', species: 'planifolia' },
   { scientific_name: 'Vanilla planifolia Andrews', genus: 'Vanilla', species: 'planifolia' },
@@ -44,8 +45,9 @@ const ROWS: Row[] = [
   { scientific_name: 'Vanilla planifolia × V. pompona', genus: 'vanilla', species: 'planifolia' },
 ];
 
-function serve(rows: Row[], cellDeg = 1) {
+function serve(rows: Row[], cellDeg = 1, source = 'public.orchid_occurrence') {
   vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
+    schema: 'oc.atlas-public-occurrences.v1', source,
     total: null, offset: 0, scanned: rows.length, next_offset: null,
     items: rows.map((row, i) => ({
       id: String(i + 1), accepted_name: null, ...row, assessment_resolved: false,
@@ -104,5 +106,32 @@ describe('species scope on live-shaped rows', () => {
   ])('capitalises the genus %s as %s, keeping a hybrid sign', async (raw, written) => {
     const [point] = await points([{ scientific_name: raw, genus: raw, species: null }], raw);
     expect(point.genus).toBe(written);
+  });
+});
+
+describe('Calyx Atlas record to dossier', () => {
+  it('keeps the selected taxonomy candidate without sending occurrence, locality or source data', async () => {
+    const [point] = await points([{ ...ROWS[0], taxonomy_id: '773' }]);
+    expect(atlasCardSpeciesHref(point.canonicalName, '999', point.dossierCandidate))
+      .toBe('/species/Vanilla%20planifolia?name=Vanilla%20planifolia&dossierCandidate=773');
+    expect(point.locality).toBeUndefined();
+  });
+
+  it('never infers a candidate from untrusted ids, conflicting names or hybrids', async () => {
+    const rows = [
+      ...[undefined, '0', '1/2', '773&lat=1', '1'.repeat(19), 773].map(taxonomy_id => ({ ...ROWS[0], taxonomy_id })),
+      { ...ROWS[0], taxonomy_id: '773', accepted_name: 'Vanilla mexicana' },
+      { ...ROWS[0], taxonomy_id: '773', scientific_name: 'Vanilla mexicana' },
+      { ...ROWS[7], taxonomy_id: '773' },
+    ];
+    const mapped = await points(rows);
+    expect(mapped).toHaveLength(rows.length);
+    for (const point of mapped) expect(point.dossierCandidate).toBeUndefined();
+  });
+
+  it('does not carry numeric ids across source namespaces', async () => {
+    serve([{ ...ROWS[0], taxonomy_id: '773' }], 1, 'other');
+    const load = await fetchAtlasGenusPoints('Vanilla');
+    expect(load.points[0].dossierCandidate).toBeUndefined();
   });
 });

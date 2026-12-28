@@ -496,3 +496,14 @@ describe('composed dossier outcome', () => {
     expect(deps.fetchDossier.mock.calls.map(([id]) => id)).toEqual(['6056', '7904']);
   });
 });
+
+it('withholds a same-name dossier returned for a different candidate id', async () => {
+  const name = 'Vanilla planifolia';
+  const deps = {
+    fetchDossier: async () => envelope('40447', name),
+    resolveSpecies: async () => resolution({ status: 'ambiguous', candidates: ['773', '40447'].map(
+      taxon_id => ({ taxon_id, accepted_name: name, match_state: 'accepted_name' }),
+    ) }),
+  };
+  expect((await resolveDossierForSubject('773', name, deps)).state).toBe('ambiguous');
+});

@@ -213,8 +213,10 @@ describe('review preview: Vanilla albida, dossier into Atlas, public reads via t
     expect(sourceLink.getAttribute('target')).toBe('_blank');
     expect(sourceLink.getAttribute('rel')).toContain('noopener');
     const speciesCard = within(card).getByRole('link', { name: 'Open Species Card' });
-    // The card opens the dossier by the record's name, not its occurrence-table id.
-    expect(speciesCard.getAttribute('href')).toBe('/species/Vanilla%20albida?name=Vanilla%20albida');
+    // The public Calyx feed names the subject and supplies its taxonomy candidate.
+    expect(speciesCard.getAttribute('href')).toBe(
+      `/species/Vanilla%20albida?name=Vanilla%20albida&dossierCandidate=${albidaItems[0].taxonomy_id}`,
+    );
 
     // 4. Wire checks: Atlas reads only through the review path, anonymous.
     const atlasReads = seen.filter((s) => /\/atlas\/public\/|calyx-atlas-public/.test(s.href));

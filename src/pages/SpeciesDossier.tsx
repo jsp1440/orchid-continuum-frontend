@@ -134,7 +134,8 @@ const SpeciesDossier: React.FC = () => {
   const [searchParams] = useSearchParams();
   const linkedName = (searchParams.get('name') ?? '').trim() || null;
   const candidateParam = searchParams.get('dossierCandidate') ?? '';
-  const dossierCandidate = linkedName === taxonomyId && /^\d+$/.test(candidateParam)
+  const dossierCandidate = linkedName === taxonomyId && searchParams.getAll('name').length === 1
+    && searchParams.getAll('dossierCandidate').length === 1 && /^[1-9]\d{0,17}$/.test(candidateParam)
     ? candidateParam : null;
 
   const [data, setData] = useState<SpeciesDossierData | null>(null);

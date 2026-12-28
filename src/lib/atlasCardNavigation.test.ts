@@ -19,7 +19,7 @@ describe('Atlas record card → Species dossier', () => {
 
   it('is the link the Atlas card mounts', () => {
     const source = readFileSync(resolve(process.cwd(), 'src/pages/Atlas.tsx'), 'utf8');
-    expect(source).toContain('to={atlasCardSpeciesHref(selected.canonicalName, selected.taxonomyId ?? record?.taxonomyId)}');
+    expect(source).toContain('to={atlasCardSpeciesHref(selected.canonicalName, selected.taxonomyId ?? record?.taxonomyId, selected.dossierCandidate)}');
     expect(source).not.toContain('<Link to={`/species/${encodeURIComponent(selected.taxonomyId');
   });
 });
