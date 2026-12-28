@@ -30,16 +30,26 @@ The older visitor review host returned HTML at / but HTTP 404 for both
 Record the previous commit and route configuration before any approved staging change.
 Verify the selected candidate SHA against Render. Follow .env.example for a
 review-only build with VITE_ATLAS_PUBLIC_READ_BASE_URL=/calyx-atlas-public.
-For the existing review static site verify these Render rewrites in order.
+For anonymous dossier reads on that review build, also set
+`VITE_DOSSIER_PUBLIC_READ_BASE_URL=/calyx-dossier-public`. Leave both settings
+unset in production. On the isolated review host, verify these rewrites in order.
 
 | Source | Destination |
 | --- | --- |
 | /calyx-atlas-public/* | https://orchid-calyx-backend.onrender.com/atlas/public/* |
+| `/calyx-dossier-public/species/:id/dossier` | `https://orchid-calyx-backend.onrender.com/api/platform/species/:id/dossier` |
+| `/calyx-dossier-public/federation/resolve-species` | `https://orchid-calyx-backend.onrender.com/api/platform/federation/resolve-species` |
 | /* | /index.html |
 
 Keep any more-specific site routes before the catch-all. Keep production settings
 unchanged. Never forward authenticated traffic through the public Atlas rewrite.
-The review setting applies only to public Atlas reads.
+Preserve the resolver query string. Limit the dossier rewrite to a single path
+segment and the resolver to the exact endpoint. Keep both anonymous and GET-only.
+Never proxy the entire platform, chat, owner session or evidence manifest.
+Verify that a selected Vanilla planifolia row with taxonomy ID 773 opens that
+dossier, a name-only ambiguous result still offers choices, and Phalaenopsis
+amabilis resolves to 7915. Check JSON and matching identity, since a missing
+rewrite can return HTML with status 200. Local proof does not change Render.
 
 ```sh
 REVIEW_URL=https://orchid-visitor-journey-review.onrender.com npm run verify:review-atlas

@@ -332,6 +332,10 @@ export function atlasPublicReadInit(init: RequestInit = {}): RequestInit {
   return { ...init, credentials: 'omit' };
 }
 
+// A fixed same-origin prefix only. No configurable destination or catch-all platform proxy.
+export const DOSSIER_REVIEW_PREFIX = env.VITE_DOSSIER_PUBLIC_READ_BASE_URL === '/calyx-dossier-public'
+  ? '/calyx-dossier-public' : null;
+
 /**
  * The public API serves occurrences at `/api/atlas/occurrences`; the bare
  * `/atlas/occurrences` path 404s in production (#931). The health probe is

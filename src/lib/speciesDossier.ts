@@ -1,4 +1,4 @@
-import { CALYX_BACKEND_BASE_URL } from '@/lib/backendConfig';
+import { CALYX_BACKEND_BASE_URL, DOSSIER_REVIEW_PREFIX } from '@/lib/backendConfig';
 
 export type EvidenceState =
   | 'available'
@@ -324,14 +324,36 @@ export function parseSpeciesDossierEnvelope(payload: unknown): SpeciesDossierEnv
 const INVALID_DOSSIER_CONTRACT =
   'The species dossier response did not match the oc-species-dossier-v1 contract.';
 
+const PUBLIC_ID = /^[1-9]\d{0,17}$/;
+const PUBLIC_NAME = /^[a-z][a-z-]+ [a-z][a-z-]+$/i;
+
+// Only the two public reader call sites below use the review rewrite. Never forward
+// arbitrary paths, partner/source parameters, authenticated reads or redirects.
+async function anonymousReviewRead(path: string, signal?: AbortSignal): Promise<Response> {
+  const response = await fetch(`${DOSSIER_REVIEW_PREFIX}${path}`, {
+    method: 'GET', credentials: 'omit', mode: 'same-origin', redirect: 'error',
+    referrerPolicy: 'no-referrer', headers: { Accept: 'application/json' }, signal,
+  });
+  if (response.ok && !/^application\/json(?:;|$)/i.test(response.headers.get('content-type') ?? '')) {
+    throw new SpeciesDossierRequestError('Review read did not return JSON', {
+      status: response.status, invalidContract: true,
+    });
+  }
+  return response;
+}
+
 export async function fetchSpeciesDossier(
   taxonId: string,
   signal?: AbortSignal,
 ): Promise<SpeciesDossierEnvelope> {
-  const response = await fetch(
-    `${CALYX_BACKEND_BASE_URL}/api/platform/species/${encodeURIComponent(taxonId)}/dossier`,
-    { signal },
-  );
+  if (DOSSIER_REVIEW_PREFIX && !(PUBLIC_ID.test(taxonId) ||
+      (taxonId.length <= 180 && (PUBLIC_NAME.test(taxonId) || /^[a-z]+-[a-z-]+$/i.test(taxonId))))) {
+    throw new SpeciesDossierRequestError('Invalid public dossier subject');
+  }
+  const path = `/species/${encodeURIComponent(taxonId)}/dossier`;
+  const response = DOSSIER_REVIEW_PREFIX
+    ? await anonymousReviewRead(path, signal)
+    : await fetch(`${CALYX_BACKEND_BASE_URL}/api/platform${path}`, { signal });
   let payload: unknown;
   try {
     payload = await readJson<unknown>(response);
@@ -385,10 +407,14 @@ export async function resolveFederatedSpecies(
   if (params.sourceUrl) query.set('source_url', params.sourceUrl);
   if (params.partnerSlug) query.set('partner_slug', params.partnerSlug);
   if (params.partnerSpeciesSlug) query.set('partner_species_slug', params.partnerSpeciesSlug);
-  const response = await fetch(
-    `${CALYX_BACKEND_BASE_URL}/api/platform/federation/resolve-species?${query.toString()}`,
-    { signal },
+  const path = `/federation/resolve-species?${query.toString()}`;
+  const publicLookup = query.size === 1 && (
+    (params.name && params.name.length <= 180 && PUBLIC_NAME.test(params.name)) ||
+    (params.taxonId && PUBLIC_ID.test(params.taxonId))
   );
+  const response = DOSSIER_REVIEW_PREFIX && publicLookup
+    ? await anonymousReviewRead(path, signal)
+    : await fetch(`${CALYX_BACKEND_BASE_URL}/api/platform${path}`, { signal });
   return readJson<FederationResolveResult>(response);
 }
 
