@@ -1,12 +1,14 @@
 import { featuredSpecies, featuredSpeciesLabel } from './featuredSpecies';
 import type { GenusMediaItem } from '@/lib/genusMediaResolver';
 import { useFeaturedPhotoPages } from './useFeaturedPhotoPages';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useDailyGenus } from '@/lib/dailyGenusContext';
 import { featuredTaxonCalyxHref, featuredTaxonGenusProfileHref, featuredTaxonMatrixHref } from '@/lib/featuredTaxonNavigation';
 import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion';
 import { speciesPageHrefForMedia } from '@/lib/speciesDossier';
+
+const GENUS_DEFINITION_SOURCE = 'https://plantnet.rbgsyd.nsw.gov.au/cgi-bin/NSWfl.pl?alpha=G&glossary=yes&page=nswfl';
 
 function PhotoCredit({ item }: { item: GenusMediaItem }) {
   const label = item.licence_name || item.license;
@@ -17,13 +19,16 @@ function PhotoCredit({ item }: { item: GenusMediaItem }) {
     ? <a href={url} target="_blank" rel="noopener noreferrer license">{label}</a> : label}</>;
 }
 
-export default function FeaturedGenusExperience() {
+/** `evidence` is the canonical graph coverage and handoffs; it carries the section's Calyx link. */
+export default function FeaturedGenusExperience({ evidence }: { evidence?: ReactNode }) {
   const daily = useDailyGenus();
-  return <GenusGallery key={daily.genus} {...daily} />;
+  return <GenusGallery key={daily.genus} {...daily} evidence={evidence} />;
 }
 
-function GenusGallery({ genus, continuum, continuumStatus }: ReturnType<typeof useDailyGenus>) {
+function GenusGallery({ genus, continuum, continuumStatus, evidence }: ReturnType<typeof useDailyGenus> & { evidence?: ReactNode }) {
   const reduced = usePrefersReducedMotion();
+  // On the homepage this is the canonical genus section, which the render sentinel finds by this id.
+  const headingId = evidence ? 'featured-genus-title' : 'featured-heading';
   const section = useRef<HTMLElement>(null);
   const [selection, setSelection] = useState<{ name: string | null; index: number }>({ name: null, index: 0 });
   const [pendingNext, setPendingNext] = useState(false);
@@ -77,11 +82,12 @@ function GenusGallery({ genus, continuum, continuumStatus }: ReturnType<typeof u
   }, [paused, hovered, focused, reduced, visible, index, items.length, canWrap, canSearch, extend, selectIndex]);
   const tiles = items.slice(index + 1, index + 10);
   if (canWrap && tiles.length < 9) tiles.push(...items.slice(0, Math.min(index, 9 - tiles.length)));
-  return <section ref={section} id="featured-genus" className="recovery-feature recovery-width" aria-labelledby="featured-heading"
+  return <section ref={section} id="featured-genus" className="recovery-feature recovery-width" aria-labelledby={headingId}
     onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}
     onFocusCapture={() => setFocused(true)} onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setFocused(false); }}>
     <div className="recovery-section-heading"><div><p className="recovery-kicker">A living introduction · Featured Genus</p>
-      <h2 id="featured-heading"><i>{genus}</i></h2></div><span className="recovery-note">A new genus every 12 hours · Stay and study</span></div>
+      <h2 id={headingId}><i>{genus}</i></h2></div><span className="recovery-note">A new genus every 12 hours · Stay and study</span></div>
+    <p className="recovery-definition">A genus is a classification rank between family and species. It may contain one species or several closely related species. <cite><a href={GENUS_DEFINITION_SOURCE} target="_blank" rel="noopener noreferrer">PlantNET glossary, Royal Botanic Gardens Sydney ↗</a></cite></p>
     {active && <div className="recovery-exhibit">
       <figure className="recovery-hero-photo" data-uncropped={active.unmodified_only !== false}>
         <Link className="recovery-photo-link" to={speciesPageHrefForMedia(active.scientific_name, active.taxon_id)} aria-label={`Open dossier for pictured ${active.scientific_name}`}><img key={active.image_url} src={active.image_url} alt={active.scientific_name}
@@ -123,6 +129,7 @@ function GenusGallery({ genus, continuum, continuumStatus }: ReturnType<typeof u
     {canSearch && <button onClick={extend}>Continue searching for photographs</button>}
     <div className="recovery-connected"><Link to={featuredTaxonGenusProfileHref(genus)}>Read the {genus} record ↗</Link>
       <Link to={featuredTaxonMatrixHref(genus)}>Inspect the evidence relationships ↗</Link>
-      <Link to={featuredTaxonCalyxHref(genus)}>Explore with Calyx ↗</Link></div>
+      {!evidence && <Link to={featuredTaxonCalyxHref(genus)}>Explore with Calyx ↗</Link>}</div>
+    {evidence}
   </section>;
 }

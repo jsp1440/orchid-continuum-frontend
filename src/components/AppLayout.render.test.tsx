@@ -128,6 +128,15 @@ describe("AppLayout renders the public homepage", () => {
       root.render(<MemoryRouter initialEntries={["/"]}><TestHomepage /></MemoryRouter>);
     });
     expect(container.querySelector("#featured-genus")).not.toBeNull();
+    const genus = container.querySelector("#featured-genus #featured-genus-title")?.textContent;
+    const headings = Array.from(container.querySelectorAll("h2")).filter((h) => h.textContent?.trim() === genus);
+    expect(headings, "the homepage names the featured genus as a section once").toHaveLength(1);
+    const links = Array.from(container.querySelectorAll<HTMLAnchorElement>("#featured-genus a"));
+    const routes = links.map((a) => a.getAttribute("href")?.split("?")[0]);
+    expect(routes.filter((route) => route === "/calyx")).toHaveLength(1);
+    expect(new Set(routes).size, "no destination is offered twice").toBe(routes.length);
+    expect(routes).toEqual(expect.arrayContaining(["/atlas", "/atlas-next", "/calyx", "/species", "/research", `/genus/${genus}`]));
+    expect(container.querySelector("#featured-genus .recovery-definition cite a")?.getAttribute("href")).toMatch(/^https:\/\/plantnet\.rbgsyd\.nsw\.gov\.au\//);
     expect(container.querySelector('a[href="/research/literature-extraction"]')).not.toBeNull();
   });
 });

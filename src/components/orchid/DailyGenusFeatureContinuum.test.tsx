@@ -74,11 +74,11 @@ function continuumWithMedia(items: GenusMediaItem[]) {
 let container: HTMLDivElement;
 let root: Root;
 
-function render() {
+function render(embedded = false) {
   act(() => {
     root.render(
       <MemoryRouter>
-        <DailyGenusFeatureContinuum />
+        <DailyGenusFeatureContinuum embedded={embedded} continuation={<a href="/continue">Continue</a>} />
       </MemoryRouter>,
     );
   });
@@ -224,5 +224,20 @@ describe('DailyGenusFeatureContinuum evidence states', () => {
     render();
     expect(container.textContent).toContain('2 nodes · 1 relationship');
     expect(container.textContent).not.toMatch(/Pollinators|knowledge gap/i);
+  });
+
+  it('adds only measured coverage and handoffs inside a section that already shows the genus', () => {
+    mocks.useDailyGenus.mockReturnValue(state({ continuum: {
+      ...continuumWithMedia([mediaItem({ image_url: 'https://cdn.example.test/hero.jpg' })]),
+      domains: [
+        { domain: 'taxonomy', state: 'known', nodes: 2, edges: 1 },
+        { domain: 'pollinators', state: 'unknown', nodes: 0, edges: 0 },
+      ],
+    } as never }));
+    render(true);
+    expect(container.textContent).toContain('2 nodes · 1 relationship');
+    expect(container.textContent).not.toMatch(/Pollinators|knowledge gap/i);
+    expect(container.querySelector('a[href="/continue"]')).not.toBeNull();
+    expect(container.querySelectorAll('img, h2, section')).toHaveLength(0);
   });
 });

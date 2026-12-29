@@ -84,7 +84,8 @@ it('removes stale genus photos immediately when the canonical genus changes', ()
   render(); daily.genus = 'Cattleya'; render();
   expect(host.querySelector('figure img')).toBeNull();
   expect(host.textContent).not.toContain('Photographer alba');
-  expect(host.querySelector('a')?.getAttribute('href')).toBe('/genus/Cattleya');
+  expect(host.querySelector('a[href*="Masdevallia"]')).toBeNull();
+  expect(host.querySelector('.recovery-connected a')?.getAttribute('href')).toBe('/genus/Cattleya');
 });
 it('excludes unrelated, unlicensed and duplicate taxa/media without inventing nine species', () => {
   const first = photo('alba');
