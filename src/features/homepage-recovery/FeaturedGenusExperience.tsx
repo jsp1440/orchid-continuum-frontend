@@ -80,6 +80,9 @@ function GenusGallery({ genus, continuum, continuumStatus, evidence }: ReturnTyp
     }, 45_000);
     return () => window.clearInterval(timer);
   }, [paused, hovered, focused, reduced, visible, index, items.length, canWrap, canSearch, extend, selectIndex]);
+  const searching = pages.loading || continuumStatus === 'loading';
+  // The render sentinel reads this state; only a finished collection counts as empty, never one still loading.
+  const emptyState = !searching && canWrap ? 'empty' : undefined;
   const tiles = items.slice(index + 1, index + 10);
   if (canWrap && tiles.length < 9) tiles.push(...items.slice(0, Math.min(index, 9 - tiles.length)));
   return <section ref={section} id="featured-genus" className="recovery-feature recovery-width" aria-labelledby={headingId}
@@ -122,10 +125,10 @@ function GenusGallery({ genus, continuum, continuumStatus, evidence }: ReturnTyp
         <p className="recovery-note">{reduced ? 'Automatic rotation is off for reduced motion.' : paused ? 'Paused for study. Select Study mode to resume the 45-second rotation.' : 'Rotation pauses while you read, focus a control, or leave this section.'}</p>
       </div>
     </div>}
-    {!active && !pages.unavailable && <p role="status">{pages.loading || continuumStatus === 'loading'
+    {!active && !pages.unavailable && <p role="status" data-genus-media={emptyState}>{searching
       ? 'Finding source-licensed photographs…'
       : canSearch ? 'More photo pages to search.' : `No displayable photographs returned for ${genus}.`}</p>}
-    {pages.unavailable && <p role="status">{active ? 'Additional species photographs are unavailable.' : 'The photo collection could not be loaded.'} <button onClick={pages.retry}>Retry photographs</button></p>}
+    {pages.unavailable && <p role="status" data-genus-media="unavailable">{active ? 'Additional species photographs are unavailable.' : 'The photo collection could not be loaded.'} <button onClick={pages.retry}>Retry photographs</button></p>}
     {canSearch && <button onClick={extend}>Continue searching for photographs</button>}
     <div className="recovery-connected"><Link to={featuredTaxonGenusProfileHref(genus)}>Read the {genus} record ↗</Link>
       <Link to={featuredTaxonMatrixHref(genus)}>Inspect the evidence relationships ↗</Link>
