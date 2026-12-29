@@ -67,6 +67,7 @@ export const PUBLIC_ROUTE_PATTERNS = [
   '/coming-soon/:section',
   '/coming-soon',
   '/privacy',
+  '/research/literature-extraction',
   '/contributors',
   '/contributors/:slug',
   '*',
