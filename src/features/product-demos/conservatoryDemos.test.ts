@@ -95,6 +95,11 @@ describe('vendor label codes', () => {
     }
   });
 
+  it.each(['%', '%GG', '%E0%A4'])('refuses a scan URL ending in invalid encoding (%j) without throwing', (token) => {
+    expect(normaliseScannedCode(`https://x.example/conservatory/scan/${token}`)).toBe(token);
+    expect(resolveLabelCode(`https://x.example/conservatory/scan/${token}`).status).toBe('malformed');
+  });
+
   it('uses a deterministic check', () => {
     expect(checkFor('OCV1-SV1-P01-270630')).toBe(checkFor('OCV1-SV1-P01-270630'));
     expect(checkFor('OCV1-SV1-P01-270630')).not.toBe(checkFor('OCV1-SV1-P01-270631'));

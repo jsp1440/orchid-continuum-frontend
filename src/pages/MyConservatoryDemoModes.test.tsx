@@ -115,6 +115,26 @@ describe("vendor label demo", () => {
     expect(byTestId("vendor-scan-resolved")).not.toBeNull();
   });
 
+  it.each(["%", "%GG", "%E0%A4"])("shows the refusal for a pasted scan URL ending in invalid encoding (%j)", async (token) => {
+    await mount("/conservatory/scan?demo=vendor");
+    await typeInto(container.querySelector('input[aria-label="Code from the label"]') as HTMLInputElement, `https://x.example/conservatory/scan/${token}`);
+    await act(async () => { (container.querySelector("form") as HTMLFormElement).requestSubmit(); });
+    expect(currentPath).toBe(`/conservatory/scan/${encodeURIComponent(token)}?demo=vendor`);
+    expect(byTestId("vendor-scan-malformed")?.getAttribute("role")).toBe("alert");
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("shows the refusal when the page itself is opened with invalid encoding", async () => {
+    await mount("/conservatory/scan/%GG?demo=vendor");
+    expect(byTestId("vendor-scan-malformed")).not.toBeNull();
+  });
+
+  it("leaves a malformed live code to the server", async () => {
+    await mount("/conservatory/scan/%GG");
+    const urls = fetchSpy.mock.calls.map((call) => String((call as unknown[])[0]));
+    expect(urls).toContain("https://calyx.example.test/api/conservatory/resolve/%25GG");
+  });
+
   it("tells the reader that live labels are signed and verified on the server", async () => {
     await mount("/conservatory/labels?demo=vendor");
     const note = byTestId("vendor-label-verification-note")?.textContent ?? "";

@@ -1,11 +1,13 @@
 import React, { useEffect } from 'react';
-import { useLocation } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import HomeSpeciesExhibit from '@/components/orchid/HomeSpeciesExhibit';
 import { DailyGenusProvider } from '@/lib/dailyGenusContext';
 import Navbar from './orchid/Navbar';
 import HomeContinuumIntro from './orchid/HomeContinuumIntro';
 import HeroOrchid from './orchid/HeroOrchid';
 import DailyGenusFeature from './orchid/DailyGenusFeature';
+import FeaturedGenusExperience from '@/features/homepage-recovery/FeaturedGenusExperience';
+import '@/features/homepage-recovery/recovery.css';
 import CapabilityGrid from './orchid/CapabilityGrid';
 import HomeAtlasContinuum from './orchid/HomeAtlasContinuum';
 import PublicCalyxGuide from './orchid/PublicCalyxGuide';
@@ -15,6 +17,7 @@ import ActiveDevelopmentBanner from './orchid/ActiveDevelopmentBanner';
 
 type SectionBoundaryProps = {
   name: string;
+  fallback?: React.ReactNode;
   children: React.ReactNode;
 };
 
@@ -39,7 +42,7 @@ class SectionBoundary extends React.Component<SectionBoundaryProps, SectionBound
 
   render() {
     if (this.state.hasError) {
-      return (
+      return this.props.fallback ?? (
         <section
           className="mx-auto my-8 max-w-5xl rounded-2xl border border-[#d9caa8] bg-[#fffaf0] px-5 py-5 text-[#3a4630] shadow-sm"
           role="status"
@@ -55,8 +58,8 @@ class SectionBoundary extends React.Component<SectionBoundaryProps, SectionBound
   }
 }
 
-const SafeSection: React.FC<SectionBoundaryProps> = ({ name, children }) => (
-  <SectionBoundary name={name}>{children}</SectionBoundary>
+const SafeSection: React.FC<SectionBoundaryProps> = ({ name, fallback, children }) => (
+  <SectionBoundary name={name} fallback={fallback}>{children}</SectionBoundary>
 );
 
 const AppLayout: React.FC = () => {
@@ -76,11 +79,24 @@ const AppLayout: React.FC = () => {
           <SafeSection name="Home hero"><HeroOrchid /></SafeSection>
 
           <div id="species-in-focus">
-            <SafeSection name="Genus of the Day"><DailyGenusFeature /></SafeSection>
+            {/* If the gallery fails, the standalone panel still carries the genus evidence and links. */}
+            <SafeSection name="Featured Genus" fallback={<SafeSection name="Featured Genus"><DailyGenusFeature /></SafeSection>}>
+              <div className="homepage-recovery">
+                <FeaturedGenusExperience
+                  evidence={<SafeSection name="Featured Genus evidence"><DailyGenusFeature embedded /></SafeSection>}
+                />
+              </div>
+            </SafeSection>
             <SafeSection name="Species evidence"><HomeSpeciesExhibit /></SafeSection>
           </div>
 
           <SafeSection name="Explore Orchid Continuum"><CapabilityGrid /></SafeSection>
+
+          <section aria-labelledby="home-research-title" className="mx-auto my-8 max-w-5xl rounded-2xl bg-[#f7f5ed] px-6 py-8 text-[#173b30]">
+            <h2 id="home-research-title" className="font-serif text-3xl">Research &amp; Innovation</h2>
+            <p className="mt-3">See how a scientific paper can become evidence for the orchid knowledge graph, and how Calyx uses that evidence.</p>
+            <Link className="mt-4 inline-block font-semibold underline" to="/research/literature-extraction">Explore the scientific literature project</Link>
+          </section>
 
           <div>
             <SafeSection name="Atlas"><HomeAtlasContinuum /></SafeSection>

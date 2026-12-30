@@ -98,11 +98,20 @@ export function makeLabelCode(vendor: string, ref: string, expiresIso: string): 
   return `${payload}-${checkFor(payload)}`;
 }
 
+/** Percent-decode, or keep the text as it is when it is not valid encoding (`%`, `%GG`, `%E0%A4`), so it is refused, not thrown. */
+export function decodeOrKeep(text: string): string {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
+  }
+}
+
 /** Normalise what a person typed or a camera read: trim, upper-case, and take the code out of a scan URL. */
 export function normaliseScannedCode(raw: string): string {
   let value = raw.trim();
   const fromUrl = /\/conservatory\/scan\/([^?#\s]+)/.exec(value);
-  if (fromUrl) value = decodeURIComponent(fromUrl[1]);
+  if (fromUrl) value = decodeOrKeep(fromUrl[1]);
   return value.toUpperCase();
 }
 

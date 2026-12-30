@@ -31,6 +31,7 @@ import {
   VendorLabelDemo,
   VendorScanResult,
 } from "@/features/product-demos/ConservatoryDemos";
+import { decodeOrKeep } from "@/features/product-demos/vendorLabels";
 
 const API_BASE = (import.meta.env.VITE_CALYX_API_URL || "").replace(/\/$/, "");
 
@@ -2948,8 +2949,8 @@ export default function MyConservatory() {
     // The identifier is matched greedily: a scanned tag may itself be a URL,
     // so the remainder of the path is the identity and must not be truncated
     // at its first slash.
-    else if (scanMatch && demo === VENDOR_DEMO) content = <VendorScanResult identifier={decodeURIComponent(scanMatch[1])} />;
-    else if (scanMatch) content = <Scan identifier={decodeURIComponent(scanMatch[1])} />;
+    else if (scanMatch && demo === VENDOR_DEMO) content = <VendorScanResult identifier={decodeOrKeep(scanMatch[1])} />;
+    else if (scanMatch) content = <Scan identifier={decodeOrKeep(scanMatch[1])} />;
   }
   return <Shell>{content}</Shell>;
 }

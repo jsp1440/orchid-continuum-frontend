@@ -42,3 +42,11 @@ export const FEATURED_GENUS_SECTION_SELECTOR = 'section[aria-labelledby="feature
 
 /** The honest no-media states the Featured Genus section is allowed to show. */
 export const FEATURED_GENUS_NO_MEDIA_PATTERN = /No approved Continuum photograph available|No verified Orchid Continuum photograph|This approved photograph could not be loaded\. No substitute image is shown\./i;
+
+/**
+ * The homepage photo gallery states its outcome as data, so rewording a message
+ * cannot change what the sentinel concludes. `unavailable` is a service failure
+ * even when photographs loaded earlier are still on screen.
+ */
+export const FEATURED_GENUS_EMPTY_SELECTOR = '[data-genus-media="empty"]';
+export const FEATURED_GENUS_UNAVAILABLE_SELECTOR = '[data-genus-media="unavailable"]';

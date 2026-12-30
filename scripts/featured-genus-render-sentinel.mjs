@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { chromium } from 'playwright';
 import {
+  FEATURED_GENUS_EMPTY_SELECTOR,
   FEATURED_GENUS_NO_MEDIA_PATTERN,
   FEATURED_GENUS_SECTION_SELECTOR,
+  FEATURED_GENUS_UNAVAILABLE_SELECTOR,
   isExpectedMediaConsoleError,
   isExpectedOptionalSnapshotFailure,
 } from './featured-genus-validation-policy.mjs';
@@ -104,8 +106,10 @@ try {
       complete: image.complete,
       naturalWidth: image.naturalWidth,
     })));
-    const noMediaText = await feature.getByText(FEATURED_GENUS_NO_MEDIA_PATTERN).count();
-    const serviceErrorText = await feature.getByText(/media service is temporarily unavailable/i).count();
+    const noMediaText = await feature.getByText(FEATURED_GENUS_NO_MEDIA_PATTERN).count()
+      + await feature.locator(FEATURED_GENUS_EMPTY_SELECTOR).count();
+    const serviceErrorText = await feature.getByText(/media service is temporarily unavailable/i).count()
+      + await feature.locator(FEATURED_GENUS_UNAVAILABLE_SELECTOR).count();
     await page.screenshot({ path: 'artifacts/featured-genus.png', fullPage: false });
 
     const expectedMediaErrors = mediaFailures.length > 0

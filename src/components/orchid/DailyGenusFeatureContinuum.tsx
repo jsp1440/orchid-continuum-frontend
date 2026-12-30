@@ -64,7 +64,16 @@ function ContinuumPhotograph({
   );
 }
 
-const DailyGenusFeatureContinuum: React.FC<{ continuation?: React.ReactNode }> = ({ continuation }) => {
+interface Props {
+  continuation?: React.ReactNode;
+  /**
+   * Render only the graph coverage and handoffs, for a parent section that
+   * already names the genus and shows its photographs.
+   */
+  embedded?: boolean;
+}
+
+const DailyGenusFeatureContinuum: React.FC<Props> = ({ continuation, embedded = false }) => {
   const { genus, continuum, continuumStatus } = useDailyGenus();
   const media = React.useMemo(() => homepageHeroMedia(continuum?.media.items ?? [], genus), [continuum, genus]);
 
@@ -118,6 +127,22 @@ const DailyGenusFeatureContinuum: React.FC<{ continuation?: React.ReactNode }> =
   const atlasHref = featuredTaxonAtlasHref(genus);
   const calyxHref = featuredTaxonCalyxHref(genus);
   const genusProfileHref = featuredTaxonGenusProfileHref(genus);
+
+  if (embedded) {
+    return (
+      <div className="mt-6" data-testid="featured-genus-evidence">
+        {knownDomains.length > 0 && (
+          <div className="mb-5 rounded-xl border border-[#d1bd8e] bg-[#f8f0dc] p-5">
+            <h3 className="flex items-center gap-2 text-sm text-[#6f5c2a]"><Database size={16} /> Published graph coverage</h3>
+            <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+              {knownDomains.map(item => <EvidenceBadge key={item.domain} item={item} />)}
+            </div>
+          </div>
+        )}
+        {continuation && <div data-testid="featured-genus-continuation">{continuation}</div>}
+      </div>
+    );
+  }
 
   return (
     <section className="bg-[#f3ead4] px-4 py-10 sm:px-6 lg:px-8" aria-labelledby="featured-genus-title">
