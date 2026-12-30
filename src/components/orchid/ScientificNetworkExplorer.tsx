@@ -40,6 +40,8 @@ export default function ScientificNetworkExplorer({ initialQuery = '', client = 
 
   const search = useCallback(async (term: string) => {
     if (!term.trim()) return;
+    // The graph service accepts 2 to 100 characters; anything else would look like an outage.
+    if (term.trim().length < 2 || term.trim().length > 100) { setError('Enter 2 to 100 characters to search the graph.'); return; }
     const { controller, sequence } = startRequest(); setMatches([]); setSourceMatches([]); setSearched(false);
     try {
       if (mode === 'source') { const result = await client.sourceSearch(term, controller.signal); if (current(sequence, controller)) { setSourceMatches(result.records); setSearchTruncated(result.truncated); setSearched(true); } }
@@ -116,7 +118,7 @@ export default function ScientificNetworkExplorer({ initialQuery = '', client = 
     <label className="mt-4 flex max-w-lg flex-col gap-1 text-sm">Graph evidence view<select aria-label="Graph evidence view" className={fieldClass} value={mode} onChange={e => { reset(); setMode(e.target.value as 'materialized' | 'source'); }}><option value="materialized">Materialized graph relationships</option><option value="source">Recorded source assertions (unverified)</option></select></label>
     {mode === 'source' && <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-950">Recorded source assertions are unverified literature records with unresolved canonical identity. This is a separate read-only source projection, not accepted Knowledge Graph relationships. Source-node clicks inspect their loaded neighborhood; they do not use numeric KG expansion.</p>}
     <form onSubmit={submit} className="mt-5 flex flex-wrap gap-2"><label className="flex min-w-60 flex-1 flex-col gap-1 text-sm">Search scientific names, synonyms, organisms, traits, locations or publications
-      <input aria-label="Search graph records" className={fieldClass} value={query} onChange={e => setQuery(e.target.value)} maxLength={200} placeholder="Scientific name or concept" /></label>
+      <input aria-label="Search graph records" className={fieldClass} value={query} onChange={e => setQuery(e.target.value)} maxLength={100} placeholder="Scientific name or concept" /></label>
       <button type="submit" className={buttonClass} disabled={busy || !query.trim()}>Search graph</button></form>
     {matches.length > 0 && <div className="mt-3"><p className="text-sm text-slate-600">Choose the intended graph identity. Similar names may represent distinct historical concepts.</p><ul className="mt-2 flex max-h-48 flex-wrap gap-2 overflow-auto">{matches.map(n => <li key={n.id}><button className={buttonClass} onClick={() => void expand(n, true)} disabled={busy}>{n.label} · {n.type} · #{n.id}</button></li>)}</ul></div>}
     {sourceMatches.length > 0 && <ul className="mt-3 flex max-h-48 flex-wrap gap-2 overflow-auto">{sourceMatches.map(record => <li key={record.sourceId}><button className={buttonClass} disabled={busy} onClick={() => void openSource(record.sourceId)}>{record.label} · {record.fungus} · source #{record.sourceId} · unverified</button></li>)}</ul>}

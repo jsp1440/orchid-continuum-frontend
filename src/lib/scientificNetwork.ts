@@ -43,8 +43,8 @@ const count = (v: unknown): number => typeof v === 'number' && Number.isInteger(
 
 export function normalizeNetworkNode(value: unknown): NetworkNode | null {
   const n = record(value); const key = id(n?.id);
-  if (!n || !key || typeof n.label !== 'string' || !n.label.trim() || typeof n.node_type !== 'string') return null;
-  return { id: key, label: text(n.label), type: text(n.node_type), status: text(n.taxonomic_status), canonicalKey: typeof n.canonical_key === 'string' ? text(n.canonical_key) : null, taxonomicVersion: projectedText(n.taxonomic_version) };
+  if (!n || !key || (n.label != null && typeof n.label !== 'string') || typeof n.node_type !== 'string') return null;
+  return { id: key, label: text(n.label, `Unnamed ${text(n.node_type)} record`), type: text(n.node_type), status: text(n.taxonomic_status), canonicalKey: typeof n.canonical_key === 'string' ? text(n.canonical_key) : null, taxonomicVersion: projectedText(n.taxonomic_version) };
 }
 
 function normalizeEvidence(value: unknown): NetworkEvidence | null {

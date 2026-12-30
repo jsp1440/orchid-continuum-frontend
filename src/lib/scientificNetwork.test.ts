@@ -55,6 +55,12 @@ describe('bounded scientific network projection', () => {
     const raw = syntheticNetworkPayload(); raw.edges.push(e(77, 1, 999));
     expect(normalizeScientificNetwork(raw)!.dangling).toBe(1);
   });
+  it('keeps a neighbourhood when one node has no label', () => {
+    const raw = syntheticNetworkPayload(); (raw.nodes[0] as { label: unknown }).label = null;
+    const g = normalizeScientificNetwork(raw)!;
+    expect(g.nodes).toHaveLength(raw.nodes.length); expect(g.nodes[0].label).toBe(`Unnamed ${raw.nodes[0].node_type} record`);
+    (raw.nodes[0] as { label: unknown }).label = 7; expect(normalizeScientificNetwork(raw)).toBeNull();
+  });
   it('caps work and marks a larger response partial instead of claiming complete loading', () => {
     const raw = { ...syntheticNetworkPayload(), nodes: Array.from({ length: 300 }, (_, i) => n(i + 1, 'trait')), edges: [] };
     const g = normalizeScientificNetwork(raw)!;

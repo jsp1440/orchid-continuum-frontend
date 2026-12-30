@@ -3,6 +3,10 @@ import { normalizeNetworkNode, normalizeScientificNetwork, NETWORK_LIMITS, type 
 export class NetworkReadError extends Error {
   constructor(message: string, public readonly status: number | null = null) { super(message); }
 }
+/** A backend without this route answers 404 with FastAPI's own "Not Found"; that says nothing about a record. */
+async function isMissingRoute(response: Response): Promise<boolean> {
+  try { return (await response.json() as { detail?: unknown }).detail === 'Not Found'; } catch { return true; }
+}
 async function read(base: string, path: string, signal?: AbortSignal): Promise<unknown> {
   const controller = new AbortController(); const abort = () => controller.abort();
   if (signal?.aborted) controller.abort();
@@ -11,8 +15,9 @@ async function read(base: string, path: string, signal?: AbortSignal): Promise<u
   try {
     const response = await fetch(`${base.replace(/\/$/, '')}/api/knowledge-graph${path}`, { method: 'GET', credentials: 'include', signal: controller.signal });
     if (!response.ok) {
+      const missingRecord = response.status === 404 && !/^\/(source-)?search\?/.test(path) && !await isMissingRoute(response);
       const message = response.status === 401 || response.status === 403 ? 'This graph view requires authorized access.'
-        : response.status === 404 ? 'No matching graph record was found. It may not be projected yet.'
+        : missingRecord ? 'No matching graph record was found. It may not be projected yet.'
           : 'The graph service is unavailable. No scientific result is inferred.';
       throw new NetworkReadError(message, response.status);
     }

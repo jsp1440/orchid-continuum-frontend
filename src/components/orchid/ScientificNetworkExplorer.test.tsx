@@ -83,6 +83,21 @@ describe('mounted scientific network HTTP journey', () => {
     vi.stubGlobal('fetch', vi.fn(async () => response({}, 403))); await mount();
     expect(container.querySelector('[role="alert"]')?.textContent).toContain('requires authorized access'); expect(container.querySelector('svg')).toBeNull();
   });
+  it('reports a missing graph service as unavailable, not as a missing record', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => response({ detail: 'Not Found' }, 404))); await mount();
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain('graph service is unavailable');
+    const client = createScientificNetworkClient('http://graph-fixture.test');
+    await expect(client.neighborhood('9')).rejects.toThrow('service is unavailable');
+    vi.stubGlobal('fetch', vi.fn(async () => response({ detail: 'node not found' }, 404)));
+    await expect(client.neighborhood('9')).rejects.toThrow('No matching graph record');
+  });
+  it('asks for a longer or shorter term instead of sending a refused search', async () => {
+    for (const term of ['a', 'a'.repeat(101)]) {
+      await act(async () => root.render(<ScientificNetworkExplorer initialQuery={term} />));
+      expect(container.querySelector('[role="alert"]')?.textContent).toContain('2 to 100 characters');
+    }
+    expect(calls).toEqual([]);
+  });
   it('does not attach arbitrary graph IDs to numeric KG endpoints', async () => {
     const client = createScientificNetworkClient('http://graph-fixture.test');
     await expect(client.neighborhood('source:assertion:3')).rejects.toThrow('stable graph node ID');
