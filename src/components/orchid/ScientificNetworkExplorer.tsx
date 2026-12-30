@@ -33,25 +33,37 @@ export default function ScientificNetworkExplorer({ initialQuery = '', client = 
   const [isolate, setIsolate] = useState(false); const [inactive, setInactive] = useState(false);
   const [busy, setBusy] = useState(false); const [error, setError] = useState('');
   const [view, setView] = useState({ x: 0, y: 0, zoom: 1 });
-  const request = useRef<AbortController | null>(null); const generation = useRef(0);
+  const request = useRef<AbortController | null>(null); const searchRequest = useRef<AbortController | null>(null); const generation = useRef(0);
   const drag = useRef<{ x: number; y: number } | null>(null);
   const startRequest = useCallback(() => { request.current?.abort(); const controller = new AbortController(); request.current = controller; const sequence = ++generation.current; setBusy(true); setError(''); return { controller, sequence }; }, []);
   const current = useCallback((sequence: number, controller: AbortController) => generation.current === sequence && !controller.signal.aborted, []);
 
+  const cancelRequest = useCallback(() => { request.current?.abort(); generation.current += 1; setBusy(false); }, []);
+  const clearMatches = useCallback(() => { setMatches([]); setSourceMatches([]); setSearchTruncated(false); setSearched(false); }, []);
+
   const search = useCallback(async (term: string) => {
+    // Matches from an earlier search must not stay listed under a new term, even one that is never sent.
+    cancelRequest(); clearMatches(); setError('');
     if (!term.trim()) return;
     // The graph service accepts 2 to 100 characters; anything else would look like an outage.
     if (term.trim().length < 2 || term.trim().length > 100) { setError('Enter 2 to 100 characters to search the graph.'); return; }
-    const { controller, sequence } = startRequest(); setMatches([]); setSourceMatches([]); setSearched(false);
+    const { controller, sequence } = startRequest(); searchRequest.current = controller;
     try {
       if (mode === 'source') { const result = await client.sourceSearch(term, controller.signal); if (current(sequence, controller)) { setSourceMatches(result.records); setSearchTruncated(result.truncated); setSearched(true); } }
       else { const result = await client.search(term, controller.signal); if (current(sequence, controller)) { setMatches(result.nodes); setSearchTruncated(result.truncated); setSearched(true); } }
     }
     catch (e) { if (current(sequence, controller)) setError(e instanceof Error ? e.message : 'Graph search unavailable.'); }
     finally { if (current(sequence, controller)) setBusy(false); }
-  }, [client, current, mode, startRequest]);
+  }, [cancelRequest, clearMatches, client, current, mode, startRequest]);
 
-  useEffect(() => { setQuery(initialQuery); if (initialQuery.trim()) void search(initialQuery); return () => { request.current?.abort(); generation.current += 1; }; }, [initialQuery, search]);
+  useEffect(() => { setQuery(initialQuery); void search(initialQuery); return () => { request.current?.abort(); generation.current += 1; }; }, [initialQuery, search]);
+
+  function editQuery(value: string) {
+    setQuery(value); if (value.trim() === query.trim()) return;
+    // Listed matches answer the old text. An open search is dropped with them; an open neighborhood request is not.
+    if (request.current && request.current === searchRequest.current) cancelRequest();
+    clearMatches();
+  }
 
   async function expand(node: NetworkNode, replace = false, includeInactive = inactive) {
     if (mode === 'source') { setSelectedNode(node.id); setSelectedEdge(null); setIsolate(true); return; }
@@ -106,7 +118,7 @@ export default function ScientificNetworkExplorer({ initialQuery = '', client = 
     const blob = new Blob([exportScientificNetwork(displayed, mode)], { type: 'application/json' });
     const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = 'orchid-scientific-subgraph.json'; a.click(); URL.revokeObjectURL(url);
   }
-  function reset() { request.current?.abort(); generation.current += 1; setBusy(false); setGraph(EMPTY_NETWORK); setFilters(EMPTY_FILTERS); setSelectedNode(null); setSelectedEdge(null); setPathFrom(''); setPathTo(''); setView({ x: 0, y: 0, zoom: 1 }); setIsolate(false); setError(''); setEvidenceRoot(null); setExplanation(null); }
+  function reset() { cancelRequest(); setGraph(EMPTY_NETWORK); setFilters(EMPTY_FILTERS); setSelectedNode(null); setSelectedEdge(null); setPathFrom(''); setPathTo(''); setView({ x: 0, y: 0, zoom: 1 }); setIsolate(false); setError(''); setEvidenceRoot(null); setExplanation(null); }
   function submit(event: FormEvent) { event.preventDefault(); void search(query); }
 
   return <section aria-label="Scientific relationship network" className="rounded-3xl border border-emerald-200 bg-white p-4 text-slate-900 shadow-sm sm:p-6">
@@ -118,7 +130,7 @@ export default function ScientificNetworkExplorer({ initialQuery = '', client = 
     <label className="mt-4 flex max-w-lg flex-col gap-1 text-sm">Graph evidence view<select aria-label="Graph evidence view" className={fieldClass} value={mode} onChange={e => { reset(); setMode(e.target.value as 'materialized' | 'source'); }}><option value="materialized">Materialized graph relationships</option><option value="source">Recorded source assertions (unverified)</option></select></label>
     {mode === 'source' && <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-950">Recorded source assertions are unverified literature records with unresolved canonical identity. This is a separate read-only source projection, not accepted Knowledge Graph relationships. Source-node clicks inspect their loaded neighborhood; they do not use numeric KG expansion.</p>}
     <form onSubmit={submit} className="mt-5 flex flex-wrap gap-2"><label className="flex min-w-60 flex-1 flex-col gap-1 text-sm">Search scientific names, synonyms, organisms, traits, locations or publications
-      <input aria-label="Search graph records" className={fieldClass} value={query} onChange={e => setQuery(e.target.value)} maxLength={100} placeholder="Scientific name or concept" /></label>
+      <input aria-label="Search graph records" className={fieldClass} value={query} onChange={e => editQuery(e.target.value)} maxLength={100} placeholder="Scientific name or concept" /></label>
       <button type="submit" className={buttonClass} disabled={busy || !query.trim()}>Search graph</button></form>
     {matches.length > 0 && <div className="mt-3"><p className="text-sm text-slate-600">Choose the intended graph identity. Similar names may represent distinct historical concepts.</p><ul className="mt-2 flex max-h-48 flex-wrap gap-2 overflow-auto">{matches.map(n => <li key={n.id}><button className={buttonClass} onClick={() => void expand(n, true)} disabled={busy}>{n.label} · {n.type} · #{n.id}</button></li>)}</ul></div>}
     {sourceMatches.length > 0 && <ul className="mt-3 flex max-h-48 flex-wrap gap-2 overflow-auto">{sourceMatches.map(record => <li key={record.sourceId}><button className={buttonClass} disabled={busy} onClick={() => void openSource(record.sourceId)}>{record.label} · {record.fungus} · source #{record.sourceId} · unverified</button></li>)}</ul>}

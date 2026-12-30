@@ -98,6 +98,60 @@ describe('mounted scientific network HTTP journey', () => {
     }
     expect(calls).toEqual([]);
   });
+  describe('keeps the listed matches in step with the search box', () => {
+    const box = () => container.querySelector('[aria-label="Search graph records"]') as HTMLInputElement;
+    const text = () => container.textContent ?? '';
+    const type = async (value: string) => act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box(), value); box().dispatchEvent(new Event('input', { bubbles: true })); });
+    const submit = async () => act(async () => { box().form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
+    const show = async (term: string) => act(async () => root.render(<ScientificNetworkExplorer initialQuery={term} />));
+    const truncated = () => response({ nodes: [orchid], truncated: true });
+    // Holds the next answer back so a test can change the text while the request is still open.
+    const holdNextAnswer = () => { let release!: () => void; vi.mocked(fetch).mockImplementationOnce(() => new Promise<Response>(resolve => { release = () => resolve(truncated()); })); return () => act(async () => release()); };
+
+    it('removes earlier matches when the next search is too short', async () => {
+      vi.mocked(fetch).mockImplementationOnce(async () => truncated());
+      await mount(); expect(text()).toContain('Fixture orchid · taxon · #1'); expect(text()).toContain('limited to 30 records');
+      await show('a');
+      expect(container.querySelector('[role="alert"]')?.textContent).toContain('2 to 100 characters');
+      expect(text()).not.toContain('Fixture orchid'); expect(text()).not.toContain('limited to 30 records'); expect(text()).not.toContain('No graph record matched');
+    });
+    it.each(['a', ''])('removes earlier matches when the text becomes %j', async value => {
+      await mount(); expect(text()).toContain('Fixture orchid · taxon · #1');
+      await type(value); expect(text()).not.toContain('Fixture orchid');
+      await submit(); expect(text()).not.toContain('Fixture orchid'); expect(calls).toHaveLength(1);
+    });
+    it('keeps the matches when only spaces around the text change', async () => {
+      await mount(); await type('Fixture '); expect(text()).toContain('Fixture orchid · taxon · #1');
+    });
+    it('does not list a late answer after the text was shortened, and stops saying it is loading', async () => {
+      const release = holdNextAnswer(); await mount(); expect(text()).toContain('Loading bounded graph evidence');
+      await type('F'); expect(text()).not.toContain('Loading bounded graph evidence');
+      await release(); expect(text()).not.toContain('Fixture orchid'); expect(text()).not.toContain('limited to 30 records');
+      await type('Fixture'); await submit(); expect(text()).toContain('Fixture orchid · taxon · #1');
+    });
+    it.each(['a', ''])('does not stay loading when the page replaces an open search with %j', async value => {
+      const release = holdNextAnswer(); await mount(); await show(value); await release();
+      expect(text()).not.toContain('Fixture orchid'); expect(text()).not.toContain('Loading bounded graph evidence');
+    });
+    it('lets an open neighbourhood request finish while the text is edited', async () => {
+      await mount(); let release!: () => void;
+      vi.mocked(fetch).mockImplementationOnce(() => new Promise<Response>(resolve => { release = () => resolve(response(envelope([orchid, bee], [interaction]))); }));
+      await click(button('Fixture orchid · taxon · #1')); await type('F'); await act(async () => release());
+      expect(container.querySelector('[aria-label="Expand Fixture bee #2"]')).toBeTruthy();
+    });
+    it('shows only the error when a search fails after earlier matches', async () => {
+      vi.mocked(fetch).mockImplementationOnce(async () => truncated()); await mount();
+      vi.mocked(fetch).mockImplementationOnce(async () => response({}, 503)); await submit();
+      expect(container.querySelector('[role="alert"]')).toBeTruthy();
+      expect(text()).not.toContain('Fixture orchid'); expect(text()).not.toContain('limited to 30 records');
+    });
+    it('removes graph matches when the evidence view changes', async () => {
+      await show(''); await type('Fixture'); await submit(); expect(text()).toContain('Fixture orchid · taxon · #1');
+      const mode = container.querySelector('[aria-label="Graph evidence view"]') as HTMLSelectElement;
+      await act(async () => { mode.value = 'source'; mode.dispatchEvent(new Event('change', { bubbles: true })); });
+      expect(text()).not.toContain('Fixture orchid');
+    });
+  });
   it('does not attach arbitrary graph IDs to numeric KG endpoints', async () => {
     const client = createScientificNetworkClient('http://graph-fixture.test');
     await expect(client.neighborhood('source:assertion:3')).rejects.toThrow('stable graph node ID');
