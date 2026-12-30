@@ -25,20 +25,6 @@ import { buildInvestigation, type StepId } from './investigation';
 import RegionalMap, { type RegionalView } from './RegionalMap';
 import GuidePanel from './GuidePanel';
 
-/**
- * ATLAS-NEXT — the spatial reasoning shell.
- *
- * One question is implemented: WHERE DOES IT LIVE? Everything on screen serves
- * that question at whatever scale the viewer is standing at. The other modes
- * are listed, disabled, and each says what is blocking it — a mode that cannot
- * be answered honestly is better shown as an open question than as an empty
- * map.
- *
- * The prototype's control panel (continent dropdown, elevation slider, month
- * slider, dot toggle, auto-rotate toggle) is not reproduced. That is the GIS
- * dashboard shape: a pile of orthogonal switches with no question behind them.
- */
-
 const ACCESS: AtlasAccessLevel = 'public';
 
 // Kept close to the prototype's regional palette, but keyed to what the record
@@ -172,16 +158,27 @@ const AtlasNextShell: React.FC = () => {
   const gapMode = question === 'what-is-not-known-here';
   const gapProfile = useMemo(() => profileOf(selection, ACCESS), [selection]);
 
-  const questionAvailability = useMemo(
-    () =>
-      Object.fromEntries(
-        QUESTION_ORDER.map((id) => [id, resolveAvailability(QUESTIONS[id], selection)]),
-      ) as Record<QuestionId, ReturnType<typeof resolveAvailability>>,
-    [selection],
-  );
-  const answerable = QUESTION_ORDER.filter(
-    (id) => questionAvailability[id].state === 'available',
-  ).length;
+  const { availableQuestions, questionsByReason } = useMemo(() => {
+    const available: QuestionId[] = [];
+    const byReason = new Map<string, QuestionId[]>();
+    for (const id of QUESTION_ORDER) {
+      const availability = resolveAvailability(QUESTIONS[id], selection);
+      if (availability.state === 'available') {
+        available.push(id);
+        continue;
+      }
+      let reason = availability.reason;
+      if (availability.state === 'no-evidence-in-view' && data.kind === 'loading') {
+        reason = 'The occurrence records are loading.';
+      } else if (availability.state === 'no-evidence-in-view' && data.kind === 'unavailable') {
+        reason = 'The occurrence records could not be loaded.';
+      }
+      const group = byReason.get(reason);
+      if (group) group.push(id);
+      else byReason.set(reason, [id]);
+    }
+    return { availableQuestions: available, questionsByReason: byReason };
+  }, [selection, data.kind]);
 
   const investigation = useMemo(
     () =>
@@ -226,7 +223,7 @@ const AtlasNextShell: React.FC = () => {
             ? MARK_SELECTED
             : gapMode
               ? base
-              : loc.policy.generalised
+              : loc.policy.generalised && loc.policy.reason !== 'public-precision'
                 ? MARK_PROTECTED
                 : MARK_COLOR,
         haloDeg: loc.policy.cellDeg,
@@ -485,41 +482,45 @@ const AtlasNextShell: React.FC = () => {
       </nav>
 
       <div
-        className={`pointer-events-auto absolute bottom-24 left-4 right-4 z-20 md:bottom-6 md:left-24 md:right-auto md:max-w-[400px] ${
+        className={`pointer-events-auto absolute bottom-24 left-4 right-4 z-20 md:bottom-6 md:left-56 md:right-[292px] md:max-w-[400px] ${
           guideStep ? 'hidden' : ''
         }`}
       >
         <div className="overflow-hidden rounded-xl border border-white/10 bg-black/55 backdrop-blur-xl">
-          <div className="flex flex-wrap gap-1.5 p-2.5">
-            {QUESTION_ORDER.map((id) => {
-              const q = QUESTIONS[id];
-              const a = questionAvailability[id];
-              const usable = a.state === 'available';
-              const active = id === question;
-              return (
+          {availableQuestions.length > 0 && (
+            <div role="group" aria-label="Map questions" className="flex flex-wrap gap-1.5 p-2.5">
+              {availableQuestions.map((id) => (
                 <button
                   key={id}
                   type="button"
-                  disabled={!usable}
-                  onClick={() => usable && setQuestion(id)}
-                  title={usable ? q.question : a.reason}
-                  className={`min-h-[36px] rounded-full px-3 text-[11.5px] transition-colors ${
-                    active
+                  onClick={() => setQuestion(id)}
+                  aria-pressed={id === question}
+                  className={`min-h-[44px] rounded-full px-3 text-[11.5px] transition-colors focus-visible:outline focus-visible:outline-[#a9e0c0] ${
+                    id === question
                       ? 'bg-[#7fc49a]/18 text-[#a9e0c0]'
-                      : usable
-                        ? 'text-white/75 hover:bg-white/[0.07] hover:text-white'
-                        : 'cursor-not-allowed text-white/30 line-through decoration-white/20'
+                      : 'text-white/75 hover:bg-white/[0.07] hover:text-white'
                   }`}
                 >
-                  {q.question}
+                  {QUESTIONS[id].question}
                 </button>
-              );
-            })}
-          </div>
-          <p className="border-t border-white/10 px-3 py-2 text-[11px] leading-[1.5] text-white/40">
-            {answerable} of {QUESTION_ORDER.length} questions can be answered from what the graph
-            holds here. The rest say what is blocking them.
-          </p>
+              ))}
+            </div>
+          )}
+          {questionsByReason.size > 0 && (
+            <details className="border-t border-white/10 text-xs text-white/80">
+              <summary className="min-h-[44px] cursor-pointer px-3 py-3.5 focus-visible:outline focus-visible:outline-[#a9e0c0]">
+                Why are some questions unavailable?
+              </summary>
+              <dl tabIndex={0} aria-label="Question availability" className="max-h-[35dvh] space-y-3 overflow-y-auto overscroll-contain px-3 pb-3 focus-visible:outline focus-visible:outline-[#a9e0c0]">
+                {Array.from(questionsByReason, ([reason, ids]) => (
+                  <div key={reason}>
+                    {ids.map((id) => <dt key={id} className="font-medium">{QUESTIONS[id].question}</dt>)}
+                    <dd className="mt-1 leading-relaxed text-white/70">{reason}</dd>
+                  </div>
+                ))}
+              </dl>
+            </details>
+          )}
         </div>
       </div>
 

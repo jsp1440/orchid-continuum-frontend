@@ -11,6 +11,7 @@ import {
 import {
   ALL_PANELS,
   TOTAL_STOPS,
+  tourPanelIndexFromParam,
   TOUR_PROGRESS_KEY,
   GRAND_TOUR_TITLE,
   GRAND_TOUR_SUBTITLE,
@@ -24,7 +25,7 @@ import {
  * (mobile) so the live Leaflet map remains visible underneath and animates
  * to each stop's coordinates via the `onStop` callback. PREVIOUS / NEXT
  * navigation, a progress indicator, and a SKIP TOUR link are provided.
- * Progress (panel index) is persisted in localStorage.
+ * Progress (stable stop number) is persisted in localStorage.
  */
 
 interface Props {
@@ -32,33 +33,35 @@ interface Props {
   onClose: () => void;
   /** Called whenever the active panel changes — drives the map pan/zoom + filter. */
   onStop: (stop: TourStop) => void;
+  /** Panel to open at (index into ALL_PANELS), e.g. from an `/atlas?tour=` deep link. Overrides saved progress. */
+  initialIndex?: number | null;
 }
 
-const GrandTour: React.FC<Props> = ({ open, onClose, onStop }) => {
+const GrandTour: React.FC<Props> = ({ open, onClose, onStop, initialIndex = null }) => {
   // index into ALL_PANELS: 0 = introduction, 1..10 = stops
   const [index, setIndex] = useState(0);
 
   // Restore saved progress when the tour opens.
   useEffect(() => {
     if (!open) return;
+    if (initialIndex != null && initialIndex >= 0 && initialIndex < ALL_PANELS.length) {
+      setIndex(initialIndex);
+      return;
+    }
     let start = 0;
     try {
-      const raw = localStorage.getItem(TOUR_PROGRESS_KEY);
-      if (raw != null) {
-        const n = parseInt(raw, 10);
-        if (!Number.isNaN(n) && n >= 0 && n < ALL_PANELS.length) start = n;
-      }
+      start = tourPanelIndexFromParam(localStorage.getItem(TOUR_PROGRESS_KEY)) ?? 0;
     } catch {
       /* ignore */
     }
     setIndex(start);
-  }, [open]);
+  }, [open, initialIndex]);
 
   // Persist progress + drive the map whenever the active panel changes.
   useEffect(() => {
     if (!open) return;
     try {
-      localStorage.setItem(TOUR_PROGRESS_KEY, String(index));
+      localStorage.setItem(TOUR_PROGRESS_KEY, String(ALL_PANELS[index].number));
     } catch {
       /* ignore */
     }
@@ -133,7 +136,7 @@ const GrandTour: React.FC<Props> = ({ open, onClose, onStop }) => {
           {/* Progress */}
           <div className="mt-4 flex items-center gap-3">
             <div className="gt-mono text-[9px] tracking-[0.26em] uppercase text-[#c9a24a] whitespace-nowrap">
-              {isIntro ? 'Introduction' : `Stop ${panel.number} of ${TOTAL_STOPS}`}
+              {isIntro ? 'Introduction' : `Stop ${index} of ${TOTAL_STOPS}`}
             </div>
             <div className="flex-1 h-1 rounded-full bg-white/10 overflow-hidden">
               <div
