@@ -56,6 +56,16 @@ jobs:
           ISSUE_NUMBER: ${{ inputs.issue_number }}
           REPO: ${{ github.repository }}
         run: node scripts/oc-provider-free-route.mjs
+      # Without this the routing record is lost with the runner, and a refusal is
+      # explained only in the job log.
+      - name: Preserve the routing record
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: oc-route-${{ github.run_attempt }}-${{ inputs.issue_number }}
+          path: .oc-receipts/*.json
+          include-hidden-files: true
+          if-no-files-found: error
 
   budget-preflight:
     needs: classify
