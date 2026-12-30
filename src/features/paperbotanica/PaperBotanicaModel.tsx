@@ -151,4 +151,3 @@ export function FlowerCanvas({ model, speciesName }: { model: GlbModel; speciesN
     </div>
   );
 }
-

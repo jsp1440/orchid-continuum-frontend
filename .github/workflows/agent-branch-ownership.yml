@@ -136,13 +136,18 @@ jobs:
             [ -n "$ref" ] || continue
             extra=()
             [ "$actor_check" = "skip" ] && extra+=(--skip-actor-check)
+            # Without a `shell:` key Actions runs this step as `bash -e`, and
+            # `set -uo pipefail` does not clear -e. Capture the detector's
+            # status inside a conditional so exit 1 (violation) is recorded and
+            # reported instead of aborting the step before `rc=$?` runs.
+            rc=0
             python3 "$RUNNER_TEMP/agent_branch_ownership.py" \
               --head-ref "$ref" --actor "$ACTOR" --commits "$commits" \
               --expected-count "$total" "${extra[@]}" \
               --head-repo "$head_repo" --base-repo "$REPOSITORY" \
               --run-url "$RUN_URL" \
-              --markdown-out "$work/comment-$number.md" --json-out "$work/report-$number.json"
-            rc=$?
+              --markdown-out "$work/comment-$number.md" --json-out "$work/report-$number.json" \
+              || rc=$?
             if [ "$rc" -eq 1 ]; then
               echo "$number" >> "$work/violations.txt"
               status=1

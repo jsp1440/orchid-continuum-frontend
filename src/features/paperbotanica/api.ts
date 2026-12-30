@@ -207,4 +207,3 @@ export async function downloadPaperBotanicaPackage(species: PaperBotanicaSpecies
   anchor.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 0);
 }
-

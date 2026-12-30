@@ -214,4 +214,3 @@ function Gallery() {
     </main>
   );
 }
-
