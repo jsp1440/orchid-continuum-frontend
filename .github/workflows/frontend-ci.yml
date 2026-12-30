@@ -30,7 +30,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 22
           cache: npm
@@ -43,6 +43,16 @@ jobs:
 
       - name: Test frontend
         run: npm test
+
+      # render.yaml's buildCommand runs typecheck and the deployment-contract
+      # validator before it will publish. The always-on gate must run the same
+      # steps, or a pull request can be green here and still fail closed on
+      # Render (main did exactly that with a TS2304 in scripts/).
+      - name: Typecheck frontend
+        run: npm run typecheck
+
+      - name: Validate Render deployment contract
+        run: npm run validate:deployment
 
       - name: Build frontend
         run: npm run build

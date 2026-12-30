@@ -61,7 +61,10 @@ const ROUTES = [
   { path: '/atlas' },
   { path: '/atlas-next' },
   { path: '/calyx' },
-  { path: '/calyx-science', gate: 'owner' },
+  // These routes are member-authenticated entry points. Owner-authorized
+  // actions inside them remain separately gated, but the route itself renders
+  // ProtectedRoute's member gate to an unauthenticated browser.
+  { path: '/calyx-science', gate: 'member' },
   { path: '/classroom' },
   { path: '/climate' },
   { path: '/collection', gate: 'member' },
@@ -75,7 +78,9 @@ const ROUTES = [
   { path: '/habitats' },
   { path: '/intelligence-graph' },
   { path: '/knowledge' },
-  { path: '/literature' },
+  // The literature-extraction service is owner/API-key gated; the route is
+  // wrapped in ProtectedRoute so an anonymous browser sees the member gate.
+  { path: '/literature', gate: 'member' },
   { path: '/mycorrhizae' },
   { path: '/oacs' },
   { path: '/orchid-identification' },
@@ -91,7 +96,9 @@ const ROUTES = [
   { path: '/university/lab' },
   { path: '/widgets' },
   { path: '/zoo' },
-  { path: '/mission-control', gate: 'owner' },
+  { path: '/mission-control', gate: 'handoff' },
+  { path: '/orchid-continuum-mission-control', gate: 'handoff' },
+  { path: '/mission-control?view=taxonomy-operations', gate: 'member' },
 ];
 
 /** Shorter than this, with no gate wording, is a page that failed silently. */
@@ -104,6 +111,7 @@ const CRASH_PATTERN = /something went wrong|application error|unexpected error|f
 const GATE_PATTERN = {
   owner: /owner[- ]only|access code|owner gate|unlock/i,
   member: /sign in|restricted|members only/i,
+  handoff: /Open Mission Control sign-in/i,
 };
 
 const report = { frontendUrl, checkedAt: new Date().toISOString(), routes: [], passed: false, failures: [] };
@@ -159,8 +167,16 @@ try {
       const controls = await page.evaluate(
         () => document.querySelectorAll('input, textarea, select, button').length,
       );
+      // Only inspect the fixed destination; never follow it or sign in.
+      const handoffLinkPresent = route.gate === 'handoff' ? await page.evaluate(() =>
+        [...document.querySelectorAll('a')].some(a =>
+          a.href === 'https://orchid-continuum-control-panel.onrender.com/auth/login' &&
+          a.getAttribute('referrerpolicy') === 'no-referrer' &&
+          a.rel.split(' ').includes('noreferrer'))
+      ) : null;
       entry = {
         path: route.path,
+        handoffLinkPresent,
         status: response ? response.status() : null,
         chars: text.replace(/\s+/g, ' ').trim().length,
         controls,
@@ -194,6 +210,9 @@ try {
       // nothing is indistinguishable from one that broke.
       if (!entry.gateWordingPresent) {
         report.failures.push(`${where}: expected a ${entry.gate} gate but rendered no gate wording`);
+      }
+      if (entry.gate === 'handoff' && !entry.handoffLinkPresent) {
+        report.failures.push(`${where}: canonical Mission Control sign-in link absent or unsafe`);
       }
     } else if (entry.interactive) {
       // A form is judged by whether its controls came up, not by prose length.

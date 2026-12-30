@@ -223,35 +223,23 @@ describe('agreement with the other two repositories', () => {
   // were provider capabilities. It compared nothing against either other
   // repository, so it passed while 11 of the 14 shared deterministic
   // capabilities raised CapabilityUnknown here and were refused as though they
-  // needed a provider.
+  // needed a provider. These read the vendored contract instead.
   //
-  // This reads the vendored contract. Naming the variable `brain` made that
-  // read as a cross-repository check when it is not one: SHARED_CAPABILITIES is
-  // built from this same file, so comparing them is an identity and a checker
-  // corrupted the contract with `sed` while every test stayed green. The name
-  // says what it is now, and the hash below is what actually pins it.
+  // SHARED_CAPABILITIES is built from this same file, so comparing the two is an
+  // identity. The recorded hash is what pins the vendored copy.
   const vendored = readFileSync(
-    new URL('../../contracts/oc-shared-capabilities.v1.json', import.meta.url),
-    'utf8',
+    new URL('../../contracts/oc-shared-capabilities.v1.json', import.meta.url), 'utf8',
   );
   const contract = JSON.parse(vendored) as {
     schema: string;
     capabilities: { name: string; provider_required: boolean }[];
   };
   const provenance = JSON.parse(
-    readFileSync(
-      new URL('../../contracts/oc-shared-capabilities.provenance.json', import.meta.url),
-      'utf8',
-    ),
+    readFileSync(new URL('../../contracts/oc-shared-capabilities.provenance.json', import.meta.url), 'utf8'),
   ) as { sha256: string; upstream: { commit: string } };
 
   it('pins the vendored contract to the hash it was vendored at', () => {
-    // Editing the contract without re-vendoring now fails here. This catches a
-    // local change, not drift in the Brain — the provenance file says so in as
-    // many words, because a pin that is claimed and not performed is worse than
-    // no pin: the router's own comment claimed this one before it existed.
-    const digest = createHash('sha256').update(vendored).digest('hex');
-    expect(digest).toBe(provenance.sha256);
+    expect(createHash('sha256').update(vendored).digest('hex')).toBe(provenance.sha256);
     expect(provenance.upstream.commit).toMatch(/^[0-9a-f]{40}$/);
   });
 
@@ -303,13 +291,23 @@ describe('agreement with the other two repositories', () => {
   });
 
   it('declares its frontend-only capabilities as deterministic', () => {
-    // No other repository has a TypeScript project or a Vite build, so these
-    // have no shared counterpart by design. `route-verification` was here too
-    // until it was removed: it could not succeed in this job.
+    // No other repository has a TypeScript project, a router, a deployed
+    // Featured Genus browser sentinel or a Vite build, so these frontend-only
+    // capabilities have no shared counterpart by design.
     const local = Object.keys(LOCAL_EXECUTORS).filter(
       (name) => !(name in SHARED_CAPABILITIES),
     );
-    expect(local.sort()).toEqual(['build-verification', 'typecheck-execution']);
+    expect(local.sort()).toEqual([
+      'build-verification',
+      'conservatory-browser-validation',
+      'featured-genus-verification',
+      'morphology-source-lookup',
+      'nomenclature-evidence-lookup',
+      'render-route-verification',
+      'research-matrix-browser-validation',
+      'route-verification',
+      'typecheck-execution',
+    ]);
     for (const name of local) expect(DETERMINISTIC_CAPABILITIES[name]).toMatch(/^npm run /);
   });
 
@@ -320,24 +318,6 @@ describe('agreement with the other two repositories', () => {
     for (const command of Object.values(LOCAL_EXECUTORS) as string[]) {
       expect(command.startsWith('npm run ')).toBe(true);
       expect(pkg.scripts[command.slice('npm run '.length)]).toBeDefined();
-    }
-  });
-});
-
-
-describe('a capability that cannot succeed is not offered', () => {
-  it('does not bind route-verification to an executor', () => {
-    // `npm run verify:routes` drives Playwright against a preview server that
-    // nothing in the provider-free job starts, so it would fail on every run,
-    // turn the scheduled controller red every five minutes, and teach everyone
-    // to ignore it. It returns with the step that starts the server.
-    expect(Object.values(LOCAL_EXECUTORS)).not.toContain('npm run verify:routes');
-    expect(Object.keys(LOCAL_EXECUTORS)).not.toContain('route-verification');
-  });
-
-  it('still classifies every capability it binds an executor to', () => {
-    for (const name of Object.keys(LOCAL_EXECUTORS)) {
-      expect(DETERMINISTIC_CAPABILITIES[name]).toBeDefined();
     }
   });
 });

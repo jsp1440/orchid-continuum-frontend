@@ -1,20 +1,23 @@
-import React, { useState } from 'react';
+import React, { useEffect } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import HomeSpeciesExhibit from '@/components/orchid/HomeSpeciesExhibit';
 import { DailyGenusProvider } from '@/lib/dailyGenusContext';
-import { HeroSpeciesProvider } from '@/lib/heroSpeciesContext';
 import Navbar from './orchid/Navbar';
+import HomeContinuumIntro from './orchid/HomeContinuumIntro';
 import HeroOrchid from './orchid/HeroOrchid';
-import ContinuumThread from './orchid/ContinuumThread';
-import FungalDependency from './orchid/FungalDependency';
 import DailyGenusFeature from './orchid/DailyGenusFeature';
-import ContinuumWeb from './orchid/ContinuumWeb';
+import FeaturedGenusExperience from '@/features/homepage-recovery/FeaturedGenusExperience';
+import '@/features/homepage-recovery/recovery.css';
+import CapabilityGrid from './orchid/CapabilityGrid';
 import HomeAtlasContinuum from './orchid/HomeAtlasContinuum';
 import PublicCalyxGuide from './orchid/PublicCalyxGuide';
 import HomepageStewardshipClose from './orchid/HomepageStewardshipClose';
 import Footer from './orchid/Footer';
+import ActiveDevelopmentBanner from './orchid/ActiveDevelopmentBanner';
 
 type SectionBoundaryProps = {
   name: string;
+  fallback?: React.ReactNode;
   children: React.ReactNode;
 };
 
@@ -39,20 +42,14 @@ class SectionBoundary extends React.Component<SectionBoundaryProps, SectionBound
 
   render() {
     if (this.state.hasError) {
-      return (
+      return this.props.fallback ?? (
         <section
           className="mx-auto my-8 max-w-5xl rounded-2xl border border-[#d9caa8] bg-[#fffaf0] px-5 py-5 text-[#3a4630] shadow-sm"
           role="status"
         >
-          <p className="font-mono text-[9px] uppercase tracking-[0.22em] text-[#8a6f2d]">
-            Continuum section unavailable
-          </p>
           <h2 className="mt-2 font-serif text-xl text-[#24321f]">
             {this.props.name} could not be displayed.
           </h2>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-[#5d684c]">
-            This section is temporarily unavailable. No scientific fallback content has been substituted.
-          </p>
         </section>
       );
     }
@@ -61,44 +58,55 @@ class SectionBoundary extends React.Component<SectionBoundaryProps, SectionBound
   }
 }
 
-const SafeSection: React.FC<SectionBoundaryProps> = ({ name, children }) => (
-  <SectionBoundary name={name}>{children}</SectionBoundary>
+const SafeSection: React.FC<SectionBoundaryProps> = ({ name, fallback, children }) => (
+  <SectionBoundary name={name} fallback={fallback}>{children}</SectionBoundary>
 );
 
 const AppLayout: React.FC = () => {
-  // The species the hero photograph actually names, so the dependency section
-  // asks about the same orchid the visitor is looking at.
-  const [heroSpecies, setHeroSpecies] = useState<string | null>(null);
+  const { hash } = useLocation();
+  useEffect(() => {
+    if (hash === '#species-in-focus') document.getElementById('species-in-focus')?.scrollIntoView();
+  }, [hash]);
 
   return (
     <div className="min-h-screen bg-[#1a2e1a] antialiased">
+      <div className="pt-16"><ActiveDevelopmentBanner /></div>
       <Navbar />
 
       <main>
         <DailyGenusProvider>
-          <HeroSpeciesProvider>
-            {/* HOMEPAGE-SLICE-1: one orchid, then one dependency, joined by a thread. */}
-            <SafeSection name="Home hero"><HeroOrchid onSpeciesResolved={setHeroSpecies} /></SafeSection>
-            <ContinuumThread />
-            <SafeSection name="First dependency"><FungalDependency heroSpecies={heroSpecies} /></SafeSection>
+          <SafeSection name="Orchid Continuum introduction"><HomeContinuumIntro /></SafeSection>
+          <SafeSection name="Home hero"><HeroOrchid /></SafeSection>
 
-            <div id="species-in-focus">
-              <SafeSection name="Genus of the Day"><DailyGenusFeature /></SafeSection>
-              <SafeSection name="Species evidence"><HomeSpeciesExhibit /></SafeSection>
-            </div>
+          <div id="species-in-focus">
+            {/* If the gallery fails, the standalone panel still carries the genus evidence and links. */}
+            <SafeSection name="Featured Genus" fallback={<SafeSection name="Featured Genus"><DailyGenusFeature /></SafeSection>}>
+              <div className="homepage-recovery">
+                <FeaturedGenusExperience
+                  evidence={<SafeSection name="Featured Genus evidence"><DailyGenusFeature embedded /></SafeSection>}
+                />
+              </div>
+            </SafeSection>
+            <SafeSection name="Species evidence"><HomeSpeciesExhibit /></SafeSection>
+          </div>
 
-            <SafeSection name="Continuum relationships"><ContinuumWeb /></SafeSection>
+          <SafeSection name="Explore Orchid Continuum"><CapabilityGrid /></SafeSection>
 
-            <div id="home-atlas">
-              <SafeSection name="Atlas"><HomeAtlasContinuum /></SafeSection>
-            </div>
+          <section aria-labelledby="home-research-title" className="mx-auto my-8 max-w-5xl rounded-2xl bg-[#f7f5ed] px-6 py-8 text-[#173b30]">
+            <h2 id="home-research-title" className="font-serif text-3xl">Research &amp; Innovation</h2>
+            <p className="mt-3">See how a scientific paper can become evidence for the orchid knowledge graph, and how Calyx uses that evidence.</p>
+            <Link className="mt-4 inline-block font-semibold underline" to="/research/literature-extraction">Explore the scientific literature project</Link>
+          </section>
 
-            <div id="home-calyx">
-              <SafeSection name="Calyx public guide"><PublicCalyxGuide /></SafeSection>
-            </div>
+          <div>
+            <SafeSection name="Atlas"><HomeAtlasContinuum /></SafeSection>
+          </div>
 
-            <SafeSection name="Stewardship"><HomepageStewardshipClose /></SafeSection>
-          </HeroSpeciesProvider>
+          <div id="home-calyx">
+            <SafeSection name="Calyx public guide"><PublicCalyxGuide /></SafeSection>
+          </div>
+
+          <SafeSection name="Stewardship"><HomepageStewardshipClose /></SafeSection>
         </DailyGenusProvider>
       </main>
 

@@ -66,6 +66,7 @@ const ResearcherJefferyParham = () => {
       name: 'Jeffery Scott Parham',
       alternateName: 'Jeff Parham',
       jobTitle: 'Botanist and Orchid Researcher',
+      email: 'Jeffery@orchidcontinuum.org',
       description:
         'Founder and Principal Developer of Orchid Continuum and President of the Five Cities Orchid Society, working on orchid biology, conservation, taxonomy, pollination ecology, mycorrhizal associations, and biodiversity informatics.',
       affiliation: [
@@ -122,6 +123,9 @@ const ResearcherJefferyParham = () => {
               </p>
               <p className="mt-6 max-w-3xl text-[16px] sm:text-[17px] leading-8 text-[#cfc8b8]/82">
                 Founder and Principal Developer of Orchid Continuum and President of the Five Cities Orchid Society. His work brings botanical training, orchid horticulture, conservation science, and biodiversity informatics together in a research environment designed specifically for Orchidaceae.
+              </p>
+              <p className="mt-5 text-[16px] text-[#cfc8b8] break-words">
+                Institutional email: <a className="text-[#e5c56f] underline underline-offset-4" href="mailto:Jeffery@orchidcontinuum.org">Jeffery@orchidcontinuum.org</a>
               </p>
               <div className="mt-7 inline-flex items-center rounded-full border border-[#c9a24a]/30 bg-[#c9a24a]/10 px-3 py-1.5 researcher-mono text-[9px] tracking-[0.16em] uppercase text-[#e5c56f]">
                 Official Orchid Continuum Research Station profile

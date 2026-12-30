@@ -56,7 +56,6 @@ const PageShell: React.FC<PageShellProps> = ({
     >
       <style>{`
         .font-serif { font-family: 'Cormorant Garamond', 'Playfair Display', Georgia, serif; font-weight: 500; letter-spacing: -0.01em; }
-        html { scroll-behavior: smooth; }
       `}</style>
       <Navbar />
 
@@ -126,9 +125,8 @@ const PageShell: React.FC<PageShellProps> = ({
                 This module is turned off for this deployment.
               </h2>
               <p className="text-sm text-white/60">
-                Enable it by setting the corresponding{' '}
-                <code className="text-emerald-200">VITE_ENABLE_*</code>{' '}
-                feature flag and redeploying.
+                It will appear here once it is switched on for this
+                deployment.
               </p>
             </div>
           </section>
