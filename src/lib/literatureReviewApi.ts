@@ -60,15 +60,49 @@ export const VERDICT_LABELS: Record<Verdict, string> = {
   not_sure: "Not sure",
 };
 
-export const CORRECTIONS = ["taxon", "scope", "method", "measurement", "attribution"] as const;
+export const CORRECTIONS = ["taxon", "scope", "method", "measurement", "attribution", "evidence_class"] as const;
 export type Correction = (typeof CORRECTIONS)[number];
 export const CORRECTION_LABELS: Record<Correction, string> = {
+  evidence_class: "Evidence class",
   taxon: "Taxon",
   scope: "Scope",
   method: "Method",
   measurement: "Measurement",
   attribution: "Attribution",
 };
+
+/**
+ * The canonical evidence-class vocabulary (contract oc-evidence-classes-v1, backend
+ * docs/contracts/EVIDENCE-CLASSES.md, Brain KO-0109), in contract order. The server checks every value; this list only
+ * offers the choices and labels them.
+ */
+export const EVIDENCE_CLASSES = [
+  "observational_association",
+  "experimental_evidence",
+  "demonstrated_effect_candidate",
+  "demonstrated_causal_effect",
+  "hypothesis",
+  "proposed_mechanism",
+  "author_interpretation",
+  "ai_generated_inference",
+  "cited_prior_work",
+  "method",
+] as const;
+export type EvidenceClass = (typeof EVIDENCE_CLASSES)[number];
+export const EVIDENCE_CLASS_LABELS: Record<EvidenceClass, string> = {
+  observational_association: "Observational association",
+  experimental_evidence: "Experimental evidence",
+  demonstrated_effect_candidate: "Demonstrated effect (candidate for review)",
+  demonstrated_causal_effect: "Demonstrated causal effect (reviewer-confirmed only)",
+  hypothesis: "Hypothesis",
+  proposed_mechanism: "Proposed mechanism",
+  author_interpretation: "Author interpretation",
+  ai_generated_inference: "AI-generated inference",
+  cited_prior_work: "Cited prior work",
+  method: "Method",
+};
+/** The server requires a reason of at least this many characters for a class correction or a curator class. */
+export const EVIDENCE_CLASS_REASON_MIN = 10;
 
 export const DECISIONS = ["accept", "modify", "reject", "defer", "needs_expert"] as const;
 export type CurationDecisionKind = (typeof DECISIONS)[number];
@@ -229,6 +263,22 @@ export type CardItem = {
   source_locator: string | null;
   evidence_type: string | null;
   input_note: string | null;
+  /** The machine class the card was built with, as the server labels it; never a review. null when unclassified. */
+  evidence_class: CardEvidenceClass | null;
+};
+
+export type CardEvidenceClass = {
+  /** Raw server value; display through enumLabel(EVIDENCE_CLASS_LABELS, …). */
+  value: string;
+  basis: string | null;
+  assigned_by: string;
+};
+
+export type EvidenceClassCorrection = {
+  /** Raw server values; display through enumLabel(EVIDENCE_CLASS_LABELS, …). */
+  from: string | null;
+  to: string;
+  reason: string;
 };
 
 export type PaperItem = {
@@ -251,6 +301,8 @@ export type CardSubmissionInput = {
   corrections: Correction[];
   explanation: string;
   source_citation: string;
+  /** Required by the server when corrections include "evidence_class"; a proposal for curation, not a decision. */
+  evidence_class_correction?: { to_class: EvidenceClass; reason: string } | null;
 };
 
 export type PaperSubmissionInput = {
@@ -407,6 +459,7 @@ export type CurationSubmission = {
   missed_findings: string | null;
   answer_changing_omissions: string | null;
   not_sure: boolean | null;
+  evidence_class_correction: EvidenceClassCorrection | null;
   verification: CurationVerification | null;
 };
 
@@ -427,6 +480,9 @@ export type CurationDecision = {
   /** Raw server value; display through enumLabel(DECISION_LABELS, …). */
   decision: string;
   note: string;
+  /** The evidence class the curator accepted (raw server value), with the reason; null when none was recorded. */
+  evidence_class: string | null;
+  evidence_class_reason: string | null;
   curator_principal: string;
   decided_at: string;
   submission_ids: string[];
@@ -621,7 +677,22 @@ export function normaliseItem(raw: unknown): ReviewItem {
     evidence_quote: optStr(raw.evidence_quote),
     source_locator: optStr(raw.source_locator),
     evidence_type: optStr(raw.evidence_type),
+    evidence_class: normaliseCardClass(raw.evidence_class),
   };
+}
+
+function normaliseCardClass(raw: unknown): CardEvidenceClass | null {
+  if (!isObj(raw)) return null;
+  const value = str(raw.value);
+  if (!value) return null;
+  return { value, basis: optStr(raw.basis), assigned_by: str(raw.assigned_by) ?? "machine, not reviewed" };
+}
+
+function normaliseClassCorrection(raw: unknown): EvidenceClassCorrection | null {
+  if (!isObj(raw)) return null;
+  const to = str(raw.to);
+  if (!to) return null;
+  return { from: optStr(raw.from), to, reason: str(raw.reason) ?? "" };
 }
 
 function normaliseThreshold(raw: unknown): ThresholdProgress {
@@ -764,6 +835,7 @@ function normaliseCurationSubmission(raw: unknown): CurationSubmission {
     missed_findings: optStr(raw.missed_findings),
     answer_changing_omissions: optStr(raw.answer_changing_omissions),
     not_sure: bool(raw.not_sure),
+    evidence_class_correction: normaliseClassCorrection(raw.evidence_class_correction),
     verification: v
       ? {
           counts_toward_recognition: bool(v.counts_toward_recognition),
@@ -793,6 +865,8 @@ function normaliseDecision(d: Record<string, unknown>): CurationDecision {
     item_version: num(d.item_version),
     decision: rawText(d.decision),
     note: str(d.note) ?? "",
+    evidence_class: optStr(d.evidence_class),
+    evidence_class_reason: optStr(d.evidence_class_reason),
     curator_principal: str(d.curator_principal) ?? "",
     decided_at: str(d.decided_at) ?? "",
     submission_ids: Array.isArray(d.submission_ids) ? d.submission_ids.filter((x): x is string => typeof x === "string") : [],
@@ -916,10 +990,11 @@ function normaliseReceipt(raw: unknown): SubmissionReceipt {
 
 export async function submitCardReview(
   token: string,
-  item: Pick<CardItem, "item_id" | "item_version">,
+  item: Pick<CardItem, "item_id" | "item_version"> & { evidence_class?: CardEvidenceClass | null },
   input: CardSubmissionInput,
   website = "",
 ): Promise<SubmissionReceipt> {
+  const correction = input.corrections.includes("evidence_class") ? input.evidence_class_correction : null;
   const body = {
     item_id: item.item_id,
     item_version: item.item_version,
@@ -927,6 +1002,15 @@ export async function submitCardReview(
     corrections: input.corrections,
     explanation: input.explanation,
     source_citation: input.source_citation,
+    ...(correction
+      ? {
+          evidence_class_correction: {
+            from_class: item.evidence_class?.value ?? null,
+            to_class: correction.to_class,
+            reason: correction.reason,
+          },
+        }
+      : {}),
     website,
   };
   return normaliseReceipt(await request<unknown>("/submissions", { kind: "reviewer", token }, { method: "POST", body }));
@@ -996,6 +1080,9 @@ export async function postCurationDecision(body: {
   decision: CurationDecisionKind;
   note: string;
   submission_ids: string[];
+  /** Accept or modify decisions on claim cards only; the server requires the reason with it. */
+  evidence_class?: EvidenceClass;
+  evidence_class_reason?: string;
 }): Promise<void> {
   await request<unknown>("/curation/decisions", { kind: "curator" }, { method: "POST", body });
 }
