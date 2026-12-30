@@ -1,0 +1,93 @@
+{
+  "purpose": "Current-main integration whitespace hygiene only; no product behavior, data or scientific-state change.",
+  "original_source_commit": "a6dd912c5a4e0e1e853f3d5a3920e48525b2eb7e",
+  "historical_log_status": "Normalized presentation of historical captured logs, NOT new test execution. Existing test counts, results and non-whitespace content are unchanged.",
+  "original_bytes_retention": "Every original raw file remains retrievable at original_source_commit:path; no original commit or historical source-blob manifest was modified.",
+  "new_test_execution": false,
+  "historical_manifests": [
+    {
+      "path": "docs/evidence/paperbotanica-final-review/source-blob-manifest.json",
+      "unchanged": true,
+      "sha256": "fa83aefe40c4c3514ad7c1519d32d39101b9e903b043a931b0448854bd4016dc"
+    },
+    {
+      "path": "docs/evidence/paperbotanica-phase2/source-blob-manifest.json",
+      "unchanged": true,
+      "sha256": "47bdbf82c35033965281a0ea5fcfe6d54ea294a4f48e50aafce901cd61509c4b"
+    }
+  ],
+  "files": [
+    {
+      "path": "src/features/paperbotanica/PaperBotanicaModel.tsx",
+      "original_git_blob": "d75db2edbd5942099ddac081bed228ac259323f1",
+      "original_sha256": "d80dc3d0845433ee3ac27fad04ee11dc571873e000226e76101b96a75a473ed8",
+      "normalized_git_blob": "1973df0ad05248babeffe896db0bb5123066c95f",
+      "normalized_sha256": "3d7fc8eb8e2cc66cc4a1f83311b0bf0cafd6b450d125f87864da803a8d3edf17",
+      "normalization_rule": "Remove trailing LF blank lines and retain exactly one terminal LF; all other bytes unchanged."
+    },
+    {
+      "path": "src/features/paperbotanica/PaperBotanicaPage.tsx",
+      "original_git_blob": "9443b23e6edc3a722e2c0c795bf78eb7ba237f96",
+      "original_sha256": "4e540fe5ca0a419ca1d905b739b008a5f47c62f9c31ec0a4faffcf3953a2d720",
+      "normalized_git_blob": "89a0e9aff443368f2c8ef49f871701ede04df970",
+      "normalized_sha256": "a9cd42ae257fd7766a1a3ae233e296b8ce641f95c744bce45d0b1efd7d7226be",
+      "normalization_rule": "Remove trailing LF blank lines and retain exactly one terminal LF; all other bytes unchanged."
+    },
+    {
+      "path": "src/features/paperbotanica/api.ts",
+      "original_git_blob": "b9cdf9bdb2475c3b8a86b624255b11e5e283ecb9",
+      "original_sha256": "a34456de0c65a5726bbed4c39d703fadb189f8d803fdc2bed478eec92ff57e64",
+      "normalized_git_blob": "1fb726593a6b30b3b409816daa21b4ac97f80584",
+      "normalized_sha256": "5ca348d3c109d1adb32f95e25ac956100a635427fddd878a274ad93b8123a27a",
+      "normalization_rule": "Remove trailing LF blank lines and retain exactly one terminal LF; all other bytes unchanged."
+    },
+    {
+      "path": "src/features/paperbotanica/glb.ts",
+      "original_git_blob": "f6d6fa1fcb366da4762a33c6bec20bddded78269",
+      "original_sha256": "9aa77a86dfddea0a52c997421701690fc8d2d99675708df52e0863844ddc6514",
+      "normalized_git_blob": "d14bcc646e8281160b769f953af38233b583df14",
+      "normalized_sha256": "380665e7094eea06c4d845839d7a54552ea1d9ad980040f00390c368c952f9a8",
+      "normalization_rule": "Remove trailing LF blank lines and retain exactly one terminal LF; all other bytes unchanged."
+    },
+    {
+      "path": "src/features/paperbotanica/paperbotanica.test.ts",
+      "original_git_blob": "2f6d2470b273a953889b14875e9275cb74f66576",
+      "original_sha256": "14579193ebc095b62ef88d0f68d3fb84e1d53107c00269326d1c37e870820c7b",
+      "normalized_git_blob": "4abc9dcb122ade4f7f54932cca3a448f18741425",
+      "normalized_sha256": "8beb031435e29b72a9fb348067876be503ad02b012d3e514882c99753ea799cf",
+      "normalization_rule": "Remove trailing LF blank lines and retain exactly one terminal LF; all other bytes unchanged."
+    },
+    {
+      "path": "docs/evidence/paperbotanica-final-review/final-front-negative-before.txt",
+      "original_git_blob": "fce2a27951464b820ff16d2e99caf6d79d527f60",
+      "original_sha256": "6fc14d73583055ea1c0c8eee8e2c72933ecec07a6a1ca218bfb946fc05be5cd1",
+      "normalized_git_blob": "f7d80b15127f24a7b4c08ee544b2221863269012",
+      "normalized_sha256": "08f9dc24061b7358b80bec5285e787c9e83e0ffb7e3c28afa9781f5f75755386",
+      "normalization_rule": "Remove trailing ASCII spaces/tabs on each LF-delimited line, remove trailing empty LF lines, and retain exactly one terminal LF; all other bytes unchanged."
+    },
+    {
+      "path": "docs/evidence/paperbotanica-final-review/final-front-tests.txt",
+      "original_git_blob": "150d1b9db1451d1c8e661a369cae85a1c6a72480",
+      "original_sha256": "d6784c4039c6b3c4be08f502aa44f952f43575b270dc42446e75ad411c5c6524",
+      "normalized_git_blob": "602a4df5e1843b31087f6c53961f177579104ded",
+      "normalized_sha256": "6d3f017a65d863c0d6993ef59ed352fbb0304c971d2bff91f771026ff0977e5f",
+      "normalization_rule": "Remove trailing ASCII spaces/tabs on each LF-delimited line, remove trailing empty LF lines, and retain exactly one terminal LF; all other bytes unchanged."
+    },
+    {
+      "path": "docs/evidence/paperbotanica-phase2/p2-front-baseline.txt",
+      "original_git_blob": "fb7e6a591b3d1d3d5c41fca88678a6a2f651b31a",
+      "original_sha256": "473c946fb0f7fc250bca82da118b1cacdcb674e1e5d3dfb6fce1ed124d6cd6f0",
+      "normalized_git_blob": "415d6179c44080c416ea0250f4c645c23d9fd62c",
+      "normalized_sha256": "dc74ecf76c0f0319b4aa1bdffd17313a3af9bb7a382947128250cbe3f2e27a3f",
+      "normalization_rule": "Remove trailing ASCII spaces/tabs on each LF-delimited line, remove trailing empty LF lines, and retain exactly one terminal LF; all other bytes unchanged."
+    },
+    {
+      "path": "docs/evidence/paperbotanica-phase2/p2-front-tests-final.txt",
+      "original_git_blob": "d9d22fe0ba558d33836e80ebbea7476bc3244e39",
+      "original_sha256": "0622d1c9125e2ab0ab849363fa8b764bd6261a1da53a97f9b8a29a5d492d7716",
+      "normalized_git_blob": "646a414190b950df8070d6813cddc83432b533b0",
+      "normalized_sha256": "ef277662e15ebb819518e14cf7ba1a5a71ad7d97f7641980f6c722600ea471e3",
+      "normalization_rule": "Remove trailing ASCII spaces/tabs on each LF-delimited line, remove trailing empty LF lines, and retain exactly one terminal LF; all other bytes unchanged."
+    }
+  ]
+}
