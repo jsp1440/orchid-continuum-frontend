@@ -432,6 +432,26 @@ describe("CalyxWorkspace conversation lifecycle", () => {
     expect(storedWorkspace().conversationId).toBe("saved-conversation");
   });
 
+  it("mounts and resets a thread while browser storage access throws", async () => {
+    const descriptor = Object.getOwnPropertyDescriptor(window, "localStorage")!;
+    Object.defineProperty(window, "localStorage", {
+      configurable: true,
+      get: () => { throw new DOMException("Storage blocked", "SecurityError"); },
+    });
+    try {
+      await act(async () => {
+        root.render(<MemoryRouter><CalyxWorkspace /></MemoryRouter>);
+      });
+      await flush(3);
+      expect(mocks.loadCalyxWorkspace).toHaveBeenCalled();
+      expect(container.querySelector("textarea")).not.toBeNull();
+      await act(async () => { getButton(container, "New conversation").click(); });
+      expect(container.querySelector("textarea")).not.toBeNull();
+    } finally {
+      Object.defineProperty(window, "localStorage", descriptor);
+    }
+  });
+
   it("restores the user message to the textarea when the Calyx turn fails", async () => {
     const createdConversation = buildConversation("net-error-conversation");
     mocks.createCalyxConversation.mockResolvedValue(createdConversation);
