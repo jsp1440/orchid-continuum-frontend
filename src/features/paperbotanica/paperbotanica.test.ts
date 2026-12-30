@@ -104,4 +104,3 @@ describe("PaperBotanica GLB reader", () => {
     expect(model.primitives[0].color).toEqual([0.2, 0.4, 0.6, 1]);
   });
 });
-

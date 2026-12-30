@@ -70,7 +70,7 @@ npm warn Unknown env config "http-proxy". This will stop working in the next maj
    × loads optional views only while open and cancels on close or species change 15ms
      → expected "spy" to not be called at all, but actually been called 4 times
 
-Received: 
+Received:
 
   1st spy call:
 
@@ -109,7 +109,7 @@ Number of calls: 4
  FAIL  src/features/paperbotanica/interaction.test.tsx > loads optional views only while open and cancels on close or species change
 AssertionError: expected "spy" to not be called at all, but actually been called 4 times
 
-Received: 
+Received:
 
   1st spy call:
 
@@ -263,4 +263,3 @@ AssertionError: expected [Function] to throw an error
       Tests  19 failed | 32 passed (51)
    Start at  20:30:09
    Duration  1.11s (transform 577ms, setup 0ms, collect 1.22s, tests 154ms, environment 327ms, prepare 281ms)
-

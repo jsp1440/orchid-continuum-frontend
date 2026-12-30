@@ -147,4 +147,3 @@ export function PaperBotanicaModel({ url, speciesName }: { url: string; speciesN
     </div>
   );
 }
-
