@@ -69,6 +69,19 @@ describe('interactive reference view', () => {
     expect(container.querySelector('[aria-current="step"]')!.getAttribute('aria-label')).not.toBe(first);
   });
 
+  it('reports the lobe experiment as percentages of flowers, not of pollinia or fruit', async () => {
+    await show();
+    await click(button('Step 8: What if the rostellar lobe is cut away?'));
+    const chart = [...container.querySelectorAll('[role="img"]')].find((item) => item.textContent?.includes('Lobe intact'))!;
+    expect(chart.textContent).toMatch(/Flowers with at least one pollinium removedLobe intact75\.30%Lobe cut away86\.66%/);
+    expect(chart.textContent).toMatch(/Flowers that received pollenLobe intact83\.33%Lobe cut away70\.00%/);
+    const description = chart.getAttribute('aria-label')!;
+    expect(description).toContain('75.30 percent of flowers had at least one pollinium removed and 83.33 percent of flowers received pollen');
+    expect(description).toContain('86.66 percent of flowers had at least one pollinium removed and 70.00 percent of flowers received pollen');
+    expect(description).not.toMatch(/percent of (pollinia|stigmas)/);
+    expect(container.textContent).toContain('It does not show an effect on fruit or seed.');
+  });
+
   it('opens the source drawer with paper links and licences', async () => {
     await show('rostellum');
     await click([...document.querySelectorAll('button')].find((item) => /^Sources \(/.test(item.textContent ?? ''))!);

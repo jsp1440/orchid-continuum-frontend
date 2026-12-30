@@ -40,11 +40,11 @@ const Pollinarium: React.FC = () => (
 
 const ExperimentChart: React.FC = () => {
   const rows = [
-    { label: 'Pollinia taken away', intact: 75.3, removed: 86.66 },
-    { label: 'Stigmas given pollen', intact: 83.33, removed: 70 },
+    { label: 'Flowers with at least one pollinium removed', intact: 75.3, removed: 86.66 },
+    { label: 'Flowers that received pollen', intact: 83.33, removed: 70 },
   ];
   return (
-    <div className="grid gap-6 p-5 sm:p-8" role="img" aria-label="With the lobe intact, 75.30 percent of pollinia were removed and 83.33 percent of stigmas received pollen. With the lobe cut away, 86.66 percent were removed and 70.00 percent received pollen.">
+    <div className="grid gap-6 p-5 sm:p-8" role="img" aria-label="With the lobe intact, 75.30 percent of flowers had at least one pollinium removed and 83.33 percent of flowers received pollen. With the lobe cut away, 86.66 percent of flowers had at least one pollinium removed and 70.00 percent of flowers received pollen.">
       {rows.map((row) => (
         <div key={row.label}>
           <p className="text-[17px] font-semibold text-stone-900">{row.label}</p>
@@ -56,7 +56,7 @@ const ExperimentChart: React.FC = () => {
           ))}
         </div>
       ))}
-      <p className="text-[14px] text-stone-600">30 flowers in each group. Stuck to: the space between the palpi (lobe intact), the eyes (lobe cut away).</p>
+      <p className="text-[14px] text-stone-600">Percentages of flowers, 30 in each group. Stuck to: the space between the palpi (lobe intact), the eyes (lobe cut away).</p>
     </div>
   );
 };

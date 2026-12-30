@@ -62,9 +62,10 @@ export const interactiveSequences: InteractiveSequence[] = [
       },
       {
         id: 'experiment', title: 'What if the rostellar lobe is cut away?',
-        narration: 'The researchers removed the lobe from 30 flowers. Pollinia then stuck to the butterfly’s eyes, not between the palpi. More pollinia were taken away, but fewer stigmas received pollen. The rostellum helps place the pollinia where they can be delivered.',
+        narration: 'The researchers removed the lobe from 30 flowers. Pollinia then stuck to the butterfly’s eyes, not between the palpi. More flowers lost a pollinium, but fewer flowers received pollen. The rostellum helps place the pollinia where they can be delivered.',
         slugs: ['rostellum', 'pollinium', 'pollination'],
         evidence: [{ sourceId: 'chen-2021', locator: 'Results and Figure 4', quote: 'the pollinium removal rate (86.66%) was higher than in the controls (75.30%)' }],
+        schematicNote: 'This experiment counted pollinium removal and pollen deposition only. It does not show an effect on fruit or seed. The 83% fruit set in the previous step is a separate measurement.',
       },
     ],
   },
