@@ -432,6 +432,26 @@ describe("CalyxWorkspace conversation lifecycle", () => {
     expect(storedWorkspace().conversationId).toBe("saved-conversation");
   });
 
+  it("mounts and resets a thread while browser storage access throws", async () => {
+    const descriptor = Object.getOwnPropertyDescriptor(window, "localStorage")!;
+    Object.defineProperty(window, "localStorage", {
+      configurable: true,
+      get: () => { throw new DOMException("Storage blocked", "SecurityError"); },
+    });
+    try {
+      await act(async () => {
+        root.render(<MemoryRouter><CalyxWorkspace /></MemoryRouter>);
+      });
+      await flush(3);
+      expect(mocks.loadCalyxWorkspace).toHaveBeenCalled();
+      expect(container.querySelector("textarea")).not.toBeNull();
+      await act(async () => { getButton(container, "New conversation").click(); });
+      expect(container.querySelector("textarea")).not.toBeNull();
+    } finally {
+      Object.defineProperty(window, "localStorage", descriptor);
+    }
+  });
+
   it("restores the user message to the textarea when the Calyx turn fails", async () => {
     const createdConversation = buildConversation("net-error-conversation");
     mocks.createCalyxConversation.mockResolvedValue(createdConversation);
@@ -862,24 +882,51 @@ describe("CalyxWorkspace conversation lifecycle", () => {
     expect(storedWorkspace().conversationId).toBe("history-thread");
   });
 
-  it("mounts and resets a thread while browser storage access throws", async () => {
-    const descriptor = Object.getOwnPropertyDescriptor(window, "localStorage")!;
-    Object.defineProperty(window, "localStorage", {
-      configurable: true,
-      get: () => { throw new DOMException("Storage blocked", "SecurityError"); },
+  it("links to Mission Control when conversation history requires authentication", async () => {
+    mocks.listCalyxConversations.mockRejectedValue(
+      new CalyxApiError("authentication_required", "Owner authentication is required.", 401),
+    );
+
+    await act(async () => {
+      root.render(
+        <MemoryRouter>
+          <CalyxWorkspace />
+        </MemoryRouter>,
+      );
     });
-    try {
-      await act(async () => {
-        root.render(<MemoryRouter><CalyxWorkspace /></MemoryRouter>);
-      });
-      await flush(3);
-      expect(mocks.loadCalyxWorkspace).toHaveBeenCalled();
-      expect(container.querySelector("textarea")).not.toBeNull();
-      await act(async () => { getButton(container, "New conversation").click(); });
-      expect(container.querySelector("textarea")).not.toBeNull();
-    } finally {
-      Object.defineProperty(window, "localStorage", descriptor);
-    }
+    await flush(3);
+
+    const signInLink = container.querySelector('a[href="/mission-control"]');
+    expect(signInLink?.textContent).toBe("Mission Control");
+    expect(container.textContent).toContain("to load conversation history.");
+  });
+
+  it("keeps a general history failure distinct from authentication and empty history", async () => {
+    mocks.listCalyxConversations.mockRejectedValue(new Error("history service offline"));
+    await act(async () => {
+      root.render(<MemoryRouter><CalyxWorkspace /></MemoryRouter>);
+    });
+    await flush(3);
+    const history = getButton(container, "Refresh").closest("section")!;
+    expect(history.textContent).toContain("Conversation history unavailable.");
+    expect(history.querySelector('a[href="/mission-control"]')).toBeNull();
+    expect(history.textContent).not.toContain("No prior CALYX threads");
+  });
+
+  it("clears the history sign-in prompt after a successful refresh", async () => {
+    mocks.listCalyxConversations.mockRejectedValueOnce(
+      new CalyxApiError("authentication_required", "Owner authentication is required.", 401),
+    );
+    await act(async () => {
+      root.render(<MemoryRouter><CalyxWorkspace /></MemoryRouter>);
+    });
+    await flush(3);
+    const history = getButton(container, "Refresh").closest("section")!;
+    expect(history.querySelector('a[href="/mission-control"]')).not.toBeNull();
+    await act(async () => { getButton(container, "Refresh").click(); });
+    await flush(3);
+    expect(history.querySelector('a[href="/mission-control"]')).toBeNull();
+    expect(history.textContent).toContain("No prior CALYX threads surfaced by the backend yet.");
   });
 
 });

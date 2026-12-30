@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import DailyGenusFeatureContinuum from './DailyGenusFeatureContinuum';
 import { useDailyGenus } from '@/lib/dailyGenusContext';
 import {
+  featuredTaxonAtlasHref,
   featuredTaxonAtlasNextHref,
   featuredTaxonCalyxHref,
   featuredTaxonResearchHref,
@@ -20,7 +21,7 @@ import {
  * other Atlas-level record detail have no channel. Calyx and Research receive
  * the explicit non-evidence declaration required by their trust boundaries.
  */
-const DailyGenusFeature: React.FC = () => {
+const DailyGenusFeature: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   const { genus } = useDailyGenus();
   const atlasNextHref = featuredTaxonAtlasNextHref(genus);
   const calyxHref = featuredTaxonCalyxHref(genus);
@@ -29,6 +30,7 @@ const DailyGenusFeature: React.FC = () => {
 
   return (
     <DailyGenusFeatureContinuum
+      embedded={embedded}
       continuation={
   <div className="sm:flex sm:items-center sm:justify-between sm:gap-6">
             <div className="min-w-0">
@@ -40,6 +42,14 @@ const DailyGenusFeature: React.FC = () => {
               </p>
             </div>
             <div className="mt-3 flex min-w-0 flex-wrap gap-2 sm:mt-0">
+              {embedded && (
+                <Link
+                  to={featuredTaxonAtlasHref(genus)}
+                  className="inline-flex items-center rounded-lg border border-[#b59a58] px-4 py-2 font-mono text-[10px] uppercase tracking-[0.18em] text-[#665321] hover:bg-[#fff7df]"
+                >
+                  Explore in Atlas
+                </Link>
+              )}
               <Link
                 to={atlasNextHref}
                 className="inline-flex items-center rounded-lg border border-[#b59a58] px-4 py-2 font-mono text-[10px] uppercase tracking-[0.18em] text-[#665321] hover:bg-[#fff7df]"
