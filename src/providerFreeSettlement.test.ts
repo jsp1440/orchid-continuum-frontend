@@ -1300,6 +1300,23 @@ describe('the lane jobs declare the permissions they use', () => {
       expect(Object.keys(declared!)).not.toContain('id-token');
     });
 
+  it.each([
+    ['classify', { contents: 'read', issues: 'read' }],
+    ['budget-preflight', { contents: 'write', issues: 'read', 'pull-requests': 'read' }],
+    ['settle', { contents: 'write', issues: 'write', 'pull-requests': 'read', actions: 'write' }],
+  ])('%s holds exactly the scopes its commands use', (job, expected) => {
+    expect(lane.jobs[job].permissions).toEqual(expected);
+  });
+
+  it('leaves the reusable-workflow caller at the set the called workflow requests', () => {
+    // GitHub refuses to start a called workflow that asks for more than its caller grants.
+    const called = load(readFileSync('.github/workflows/orchid-completion-lane.yml', 'utf8')) as {
+      permissions: Record<string, string>;
+    };
+    expect(lane.jobs['provider-worker'].permissions).toBeUndefined();
+    expect(lane.permissions).toEqual(called.permissions);
+  });
+
   it('and the workflow-level set really is wider, so the declarations matter', () => {
     expect(Object.keys(lane.permissions ?? {})).toEqual(expect.arrayContaining(['actions', 'id-token']));
   });

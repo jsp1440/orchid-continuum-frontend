@@ -18,7 +18,11 @@
  *      shared registry — `contracts/oc-shared-capabilities.v1.json` here, mirrored
  *      from `contracts/cognitive_integration_capabilities_v1.json` in the Brain
  *      and `app/provider_reservoir/capabilities.py` in orchid-calyx-backend.
- *      `capabilityRouter.test.ts` pins this file against the Brain's copy.
+ *      `capabilityRouter.test.ts` pins this file to the hash it was vendored
+ *      at, recorded with its upstream commit in
+ *      `contracts/oc-shared-capabilities.provenance.json`. That catches an edit
+ *      here; it does not catch drift in the Brain, because nothing in this
+ *      repository reads the Brain at build time.
  *
  *   2. *Can THIS repository execute it, and with what command?* That is local.
  *      The frontend can run its own tests, linter, typechecker, build and route

@@ -12,6 +12,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import {
   CapabilityUnknown,
   DETERMINISTIC_CAPABILITIES,
@@ -223,14 +224,29 @@ describe('agreement with the other two repositories', () => {
   // repository, so it passed while 11 of the 14 shared deterministic
   // capabilities raised CapabilityUnknown here and were refused as though they
   // needed a provider. These read the vendored contract instead.
-  const brain = JSON.parse(
-    readFileSync(new URL('../../contracts/oc-shared-capabilities.v1.json', import.meta.url), 'utf8'),
-  ) as { schema: string; capabilities: { name: string; provider_required: boolean }[] };
+  //
+  // SHARED_CAPABILITIES is built from this same file, so comparing the two is an
+  // identity. The recorded hash is what pins the vendored copy.
+  const vendored = readFileSync(
+    new URL('../../contracts/oc-shared-capabilities.v1.json', import.meta.url), 'utf8',
+  );
+  const contract = JSON.parse(vendored) as {
+    schema: string;
+    capabilities: { name: string; provider_required: boolean }[];
+  };
+  const provenance = JSON.parse(
+    readFileSync(new URL('../../contracts/oc-shared-capabilities.provenance.json', import.meta.url), 'utf8'),
+  ) as { sha256: string; upstream: { commit: string } };
+
+  it('pins the vendored contract to the hash it was vendored at', () => {
+    expect(createHash('sha256').update(vendored).digest('hex')).toBe(provenance.sha256);
+    expect(provenance.upstream.commit).toMatch(/^[0-9a-f]{40}$/);
+  });
 
   it('classifies every shared capability exactly as the shared contract does', () => {
-    expect(brain.schema).toBe('oc.cognitive-integration-capabilities.v1');
-    expect(brain.capabilities.length).toBeGreaterThan(0);
-    for (const capability of brain.capabilities) {
+    expect(contract.schema).toBe('oc.cognitive-integration-capabilities.v1');
+    expect(contract.capabilities.length).toBeGreaterThan(0);
+    for (const capability of contract.capabilities) {
       expect(SHARED_CAPABILITIES[capability.name]).toBe(capability.provider_required);
     }
   });
@@ -238,7 +254,7 @@ describe('agreement with the other two repositories', () => {
   it('routes every shared deterministic capability without raising', () => {
     // The defect this pins: a backend-owned deterministic capability such as
     // `reconcile` used to throw here, and a throw routes provider_free=false.
-    for (const capability of brain.capabilities.filter((c) => !c.provider_required)) {
+    for (const capability of contract.capabilities.filter((c) => !c.provider_required)) {
       const routing = routeIssue(issue(`OC-SWARM-CAPABILITY: ${capability.name}`));
       expect(routing.blockingProvider).toEqual([]);
       expect(routing.fullyBlocked).toBe(false);
@@ -246,7 +262,7 @@ describe('agreement with the other two repositories', () => {
   });
 
   it('never runs deterministic work it cannot actually execute', () => {
-    const elsewhere = brain.capabilities.find(
+    const elsewhere = contract.capabilities.find(
       (c) => !c.provider_required && !(c.name in LOCAL_EXECUTORS),
     );
     expect(elsewhere).toBeDefined();

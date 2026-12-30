@@ -37,6 +37,10 @@ jobs:
   # did not execute can ever write a `provider_not_authorized` receipt.
   classify:
     runs-on: ubuntu-latest
+    # Reads issue text and nothing else, so it holds no write scope.
+    permissions:
+      contents: read
+      issues: read
     outputs:
       provider_free: ${{ steps.route.outputs.provider_free }}
       commands: ${{ steps.route.outputs.commands }}
@@ -52,11 +56,26 @@ jobs:
           ISSUE_NUMBER: ${{ inputs.issue_number }}
           REPO: ${{ github.repository }}
         run: node scripts/oc-provider-free-route.mjs
+      # Without this the routing record is lost with the runner, and a refusal is
+      # explained only in the job log.
+      - name: Preserve the routing record
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: oc-route-${{ github.run_attempt }}-${{ inputs.issue_number }}
+          path: .oc-receipts/*.json
+          include-hidden-files: true
+          if-no-files-found: error
 
   budget-preflight:
     needs: classify
     if: needs.classify.outputs.provider_free != 'true'
     runs-on: ubuntu-latest
+    # `admit` writes the lease ledger to the state branch and reads issues and PRs.
+    permissions:
+      contents: write
+      issues: read
+      pull-requests: read
     outputs:
       allowed: ${{ steps.budget.outputs.allowed }}
       lease_id: ${{ steps.budget.outputs.lease_id }}
@@ -235,6 +254,8 @@ jobs:
           include-hidden-files: true
           if-no-files-found: ignore
 
+  # Declares no permissions on purpose: the called workflow requests the full
+  # workflow-level set, and a narrower caller makes the run fail at startup.
   provider-worker:
     needs: budget-preflight
     if: inputs.provider_authorized && needs.budget-preflight.outputs.allowed == 'true' && needs.budget-preflight.outputs.lease_id != ''
@@ -252,6 +273,13 @@ jobs:
     needs: [budget-preflight, provider-worker]
     if: always() && needs.budget-preflight.outputs.lease_id != ''
     runs-on: ubuntu-latest
+    # `settle` releases the lease (contents), relabels the issue, and dispatches
+    # the refill workflow (actions).
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: read
+      actions: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
