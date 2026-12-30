@@ -28,6 +28,7 @@ export function parseRoute(pathname: string, search: string): RouteState {
   const query = rawQuery ? rawQuery : undefined;
   if (parts[0] === 'entry' && parts[1]) return { view: 'entry', slug: decodeURIComponent(parts[1]) };
   if (parts[0] === 'browse' || parts[0] === 'a-z') return { view: 'lexicon', query };
+  if (parts[0] === 'interactive') return { view: 'interactive', slug: parts[1] ? decodeURIComponent(parts[1]) : undefined };
   if (parts[0] === 'collection') return { view: 'collection' };
   if (parts[0] === 'partners') return { view: 'partners' };
   if (parts[0] === 'about') return { view: 'about' };

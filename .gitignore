@@ -37,3 +37,10 @@ playwright-report/
 
 # Throwaway probe scripts written while investigating in a browser.
 *.tmp.mjs
+
+# Draft Lexicon plates: licence not chosen and not expert reviewed. The plate
+# viewer says so when they are absent.
+public/lexicon/interactive/draft-plates/
+
+# Standalone Lexicon prototype build.
+dist-lexicon-prototype/
