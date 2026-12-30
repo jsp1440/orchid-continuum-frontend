@@ -13,6 +13,7 @@ import { RootErrorBoundary } from "@/components/RootErrorBoundary";
 import AtlasAwareCalyxRoute from "@/components/calyx/AtlasAwareCalyxRoute";
 import LexiconAppLayout from "@/features/lexicon/LexiconAppLayout";
 
+import PublicLiteratureResearch from "./pages/PublicLiteratureResearch";
 import PublicKnowledgeGraph from "./pages/PublicKnowledgeGraph";
 import Index from "./pages/Index";
 import NotFound from "./pages/NotFound";
@@ -133,8 +134,8 @@ const App = () => (
                   <Route path="/atlas/:species" element={<Atlas />} />
                   <Route path="/admin" element={<AdminCenter />} />
                   <Route path="/control-center" element={<AdminCenter />} />
-                  <Route path="/mission-control" element={<ProtectedRoute title="Mission Control · authenticated members" description="Sign in before viewing operational telemetry. Owner-authorized actions remain separately gated."><MissionControlEntry /></ProtectedRoute>} />
-                  <Route path="/orchid-continuum-mission-control" element={<ProtectedRoute title="Mission Control · authenticated members" description="Sign in before viewing operational telemetry. Owner-authorized actions remain separately gated."><MissionControlEntry /></ProtectedRoute>} />
+                  <Route path="/mission-control" element={<MissionControlEntry />} />
+                  <Route path="/orchid-continuum-mission-control" element={<MissionControlEntry />} />
                   <Route path="/mission-control/intelligence-center" element={<ProtectedRoute title="Intelligence Center · authenticated members" description="Sign in before viewing operational telemetry. Owner-authorized actions remain separately gated."><IntelligenceCenter /></ProtectedRoute>} />
                   <Route path="/intelligence-center" element={<ProtectedRoute title="Intelligence Center · authenticated members" description="Sign in before viewing operational telemetry. Owner-authorized actions remain separately gated."><IntelligenceCenter /></ProtectedRoute>} />
                   <Route path="/mission-control/science" element={<ProtectedRoute title="Science operations · authenticated members" description="Sign in before viewing operational telemetry. Owner-authorized actions remain separately gated."><CalyxScienceStatus /></ProtectedRoute>} />
@@ -154,6 +155,7 @@ const App = () => (
                   <Route path="/mycorrhizae/:taxa" element={<MycorrhizaProfile />} />
                   <Route path="/gallery" element={<Gallery />} />
                   <Route path="/climate" element={<Climate />} />
+                  <Route path="/research/literature-extraction" element={<PublicLiteratureResearch />} />
                   <Route path="/knowledge-graph" element={<PublicKnowledgeGraph />} />
                   <Route path="/intelligence-graph" element={<IntelligenceGraph />} />
                   <Route path="/knowledge" element={<IntelligenceGraph />} />

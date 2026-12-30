@@ -6,6 +6,7 @@ import { MemoryRouter, Route, Routes, useParams, useSearchParams } from 'react-r
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import FeaturedGenusExperience from './FeaturedGenusExperience';
 import { featuredSpecies } from './featuredSpecies';
+import { FEATURED_GENUS_EMPTY_SELECTOR, FEATURED_GENUS_UNAVAILABLE_SELECTOR } from '../../../scripts/featured-genus-validation-policy.mjs';
 import type { FeaturedTaxonContinuum } from '@/lib/featuredTaxonContinuum';
 import type { GenusMediaItem } from '@/lib/genusMediaResolver';
 const { daily, motion } = vi.hoisted(() => ({ daily: { genus: 'Masdevallia', continuum: null as FeaturedTaxonContinuum | null, continuumStatus: 'ready' }, motion: { reduced: false } }));
@@ -84,7 +85,8 @@ it('removes stale genus photos immediately when the canonical genus changes', ()
   render(); daily.genus = 'Cattleya'; render();
   expect(host.querySelector('figure img')).toBeNull();
   expect(host.textContent).not.toContain('Photographer alba');
-  expect(host.querySelector('a')?.getAttribute('href')).toBe('/genus/Cattleya');
+  expect(host.querySelector('a[href*="Masdevallia"]')).toBeNull();
+  expect(host.querySelector('.recovery-connected a')?.getAttribute('href')).toBe('/genus/Cattleya');
 });
 it('excludes unrelated, unlicensed and duplicate taxa/media without inventing nine species', () => {
   const first = photo('alba');
@@ -133,6 +135,27 @@ it('keeps the current gallery during a sparse traversal, bounds automatic reques
   for (let i = 0; i < 3; i++) { clickNext(); nextNames.push(host.querySelector('figure img')?.getAttribute('alt')); }
   expect(nextNames).toEqual(['Masdevallia bella', 'Masdevallia caudata', 'Masdevallia alba']);
   expect(host.querySelector('[aria-label="Open dossier for Masdevallia bella"]')?.getAttribute('href')).toContain('dossierCandidate=2002');
+});
+
+it('reports a finished empty collection to the sentinel, and never a search still loading', async () => {
+  daily.continuum!.media.items = [];
+  let finish!: (response: Response) => void;
+  vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(resolve => { finish = resolve; })));
+  render(); await settle();
+  expect(host.textContent).toContain('Finding source-licensed photographs');
+  expect(host.querySelector('[data-genus-media]')).toBeNull();
+  finish(page([], null)); await settle();
+  expect(host.querySelectorAll(FEATURED_GENUS_EMPTY_SELECTOR)).toHaveLength(1);
+  expect(host.querySelector(FEATURED_GENUS_UNAVAILABLE_SELECTOR)).toBeNull();
+});
+
+it.each([['no photographs', []], ['photographs already on screen', [photo('alba')]]])('reports a photo service failure to the sentinel with %s', async (_, items) => {
+  daily.continuum!.media.items = items;
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 404 })));
+  render(); await settle();
+  expect(host.querySelectorAll('figure img')).toHaveLength(items.length);
+  expect(host.querySelectorAll(FEATURED_GENUS_UNAVAILABLE_SELECTOR)).toHaveLength(1);
+  expect(host.querySelector(FEATURED_GENUS_EMPTY_SELECTOR)).toBeNull();
 });
 
 it('retries after an unavailable route and holds the current working photograph', async () => {

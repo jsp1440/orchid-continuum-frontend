@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { AtlasOccurrencePoint } from '@/lib/orchidContinuum';
-import { canonicalSlug } from '@/lib/orchidContinuum';
+import { speciesPageHref } from '@/lib/speciesDossier';
+import { resolveSpeciesDossierCanonicalSubject } from '@/lib/speciesDossierAtlasNavigation';
 import { atlasOccurrenceEvidenceCalyxHref } from './calyxHandoff';
 import { coverage, displayName, resolveOccurrenceEvidence, type FieldEvidence } from './evidence';
 import { resolveLocation } from './sensitivity';
@@ -75,7 +76,10 @@ const OccurrenceCard: React.FC<Props> = ({ point, access, onClose }) => {
   const cov = coverage(ev);
   const loc = resolveLocation(point, access);
   const name = displayName(point);
-  const slug = point.canonicalName ? canonicalSlug(point.canonicalName) : null;
+  // Keep scientific hyphens intact and bind the destination to the name,
+  // never to an occurrence/source taxonomy id from another namespace.
+  const subject = resolveSpeciesDossierCanonicalSubject({ canonicalName: point.canonicalName });
+  const speciesHref = subject ? speciesPageHref(subject.taxon, subject.taxon) : null;
   const calyxHref = atlasOccurrenceEvidenceCalyxHref(point.genus, calyxQuestion);
   const conservationHref = point.genus
     ? `/conservation?genus=${encodeURIComponent(point.genus)}&origin=atlas-next-occurrence-evidence`
@@ -197,9 +201,9 @@ const OccurrenceCard: React.FC<Props> = ({ point, access, onClose }) => {
         )}
 
         <div className="mt-5 flex flex-wrap gap-2">
-          {slug && (
+          {speciesHref && (
             <Link
-              to={`/species/${slug}`}
+              to={speciesHref}
               className="inline-flex min-h-[48px] items-center rounded-full border border-[#7fc49a]/35 px-5 text-[13px] text-[#e8e6df] transition-colors hover:border-[#7fc49a]/70 hover:bg-[#7fc49a]/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7fc49a]"
             >
               Open the species record →
