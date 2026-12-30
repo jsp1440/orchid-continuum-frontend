@@ -11,12 +11,14 @@ import { useCalyxSpeechInput } from "@/hooks/useCalyxSpeechInput";
 import { useCalyxSpeechOutput } from "@/hooks/useCalyxSpeechOutput";
 import {
   buildCalyxTurnContext,
+  createCalyxPdfPreviewBlob,
   buildCalyxConversationExport,
   buildCalyxDocumentContextPrompt,
   buildStructuredWorkspacePreview,
   DEFAULT_PROJECT_ID,
   STORAGE_KEY,
   formatUploadedFileSize,
+  isCalyxPdfWorkspaceFile,
   isCalyxTextWorkspaceFile,
   normalizeProjectId,
   renderCalyxRichText,
@@ -505,6 +507,7 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
   }, [conversation?.messages, missions]);
   const selectedAttachment = selectedAttachmentIndex === null ? null : uploadedFiles[selectedAttachmentIndex] ?? null;
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [pdfPreviewRefused, setPdfPreviewRefused] = useState(false);
   const structuredPreview = useMemo(
     () => selectedAttachment && fileTextContent ? buildStructuredWorkspacePreview(selectedAttachment.name, fileTextContent) : null,
     [fileTextContent, selectedAttachment],
@@ -581,8 +584,21 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
   useEffect(() => { scrollAnchorRef.current?.scrollIntoView({ behavior: "smooth" }); }, [conversation?.messages, submitting, workspaceStatus]);
 
   useEffect(() => {
-    if (!selectedAttachment) { setPreviewUrl(null); return; }
-    if (!(selectedAttachment.type === "application/pdf" || selectedAttachment.type.startsWith("image/"))) { setPreviewUrl(null); return; }
+    setPreviewUrl(null);
+    setPdfPreviewRefused(false);
+    if (!selectedAttachment) return;
+    if (isCalyxPdfWorkspaceFile(selectedAttachment)) {
+      let cancelled = false;
+      let pdfUrl: string | null = null;
+      createCalyxPdfPreviewBlob(selectedAttachment).then((blob) => {
+        if (cancelled) return;
+        if (!blob) { setPdfPreviewRefused(true); return; }
+        pdfUrl = URL.createObjectURL(blob);
+        setPreviewUrl(pdfUrl);
+      }).catch(() => { if (!cancelled) setPdfPreviewRefused(true); });
+      return () => { cancelled = true; if (pdfUrl) URL.revokeObjectURL(pdfUrl); };
+    }
+    if (!selectedAttachment.type.startsWith("image/")) return;
     const objectUrl = URL.createObjectURL(selectedAttachment);
     setPreviewUrl(objectUrl);
     return () => { URL.revokeObjectURL(objectUrl); };
@@ -592,7 +608,35 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
     setFileTextContent(null);
     setSelectedDocumentText("");
     setDocumentContext("");
-    if (!selectedAttachment || !isCalyxTextWorkspaceFile(selectedAttachment)) return;
+    if (!selectedAttachment) return;
+    if (isCalyxPdfWorkspaceFile(selectedAttachment)) {
+      const controller = new AbortController();
+      setWorkspaceStatus("Extracting selectable PDF text locally…");
+      void import("@/lib/calyxPdfText")
+        .then(({ extractCalyxPdfText }) => extractCalyxPdfText(selectedAttachment, controller.signal))
+        .then(({ text, truncated }) => {
+          if (controller.signal.aborted) return;
+          setFileTextContent(text);
+          setWorkspaceStatus(
+            text
+              ? truncated
+                ? "PDF text extracted locally; the preview is bounded to 100 pages and 512 KB."
+                : "PDF text extracted locally. Select an excerpt below to ask CALYX."
+              : "No selectable text was found. This may be a scanned PDF without an accessible text layer.",
+          );
+        })
+        .catch((error: unknown) => {
+          if (controller.signal.aborted) return;
+          setFileTextContent("");
+          setWorkspaceStatus(
+            error instanceof Error
+              ? error.message
+              : "PDF text could not be extracted. The paper remains available in the viewer.",
+          );
+        });
+      return () => { controller.abort(); };
+    }
+    if (!isCalyxTextWorkspaceFile(selectedAttachment)) return;
     let cancelled = false;
     const previewBlob = selectedAttachment.slice(0, MAX_TEXT_WORKSPACE_PREVIEW_BYTES);
     previewBlob.text().then((content) => {
@@ -962,7 +1006,50 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
 
             <section className="rounded-xl border bg-card p-5">
               <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Preview</p><h2 className="mt-2 text-2xl font-semibold">Scientific viewer</h2></div>{fileTextContent ? <button className="rounded-md border px-3 py-2 text-xs hover:bg-muted disabled:opacity-50" disabled={!fileTextContent} onClick={askAboutSelection} type="button">{selectedDocumentText ? "Ask CALYX about selection" : "Ask CALYX about visible text"}</button> : null}</div>
-              {!selectedAttachment ? <p className="mt-4 text-sm text-muted-foreground">Select an attached paper or image to keep it visible while you talk to CALYX.</p> : previewUrl && selectedAttachment.type === "application/pdf" ? <iframe className="mt-4 h-[28rem] w-full rounded-lg border bg-background" src={previewUrl} title={selectedAttachment.name} /> : previewUrl && selectedAttachment.type.startsWith("image/") ? <img alt={selectedAttachment.name} className="mt-4 max-h-[28rem] w-full rounded-lg border object-contain" src={previewUrl} /> : fileTextContent ? <div className="mt-4 space-y-3">{structuredPreview ? <div className="space-y-4 rounded-lg border bg-background p-4"><div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-medium">Structured data preview</p><p className="text-xs text-muted-foreground">{structuredPreview.summary}</p></div><div className="overflow-auto rounded-md border"><table className="min-w-full text-left text-xs"><thead className="bg-muted/60"><tr>{structuredPreview.columns.map((column) => <th className="px-3 py-2 font-medium" key={column}>{column}</th>)}</tr></thead><tbody>{structuredPreview.rows.map((row, rowIndex) => <tr className="border-t align-top" key={`structured-row-${rowIndex}`}>{structuredPreview.columns.map((column) => <td className="px-3 py-2 text-muted-foreground" key={`${column}-${rowIndex}`}>{row[column] === null ? "—" : String(row[column])}</td>)}</tr>)}</tbody></table></div>{structuredPreview.chart ? <ChartContainer className="h-56 w-full" config={{ value: { label: structuredPreview.chart.valueKey, color: "hsl(var(--primary))" } }}><BarChart accessibilityLayer data={structuredPreview.chart.points}><CartesianGrid vertical={false} /><XAxis axisLine={false} dataKey="label" minTickGap={24} tickLine={false} /><ChartTooltip content={<ChartTooltipContent hideLabel />} /><Bar dataKey="value" fill="var(--color-value)" radius={[6, 6, 0, 0]} /></BarChart></ChartContainer> : null}</div> : null}<pre className="max-h-[28rem] overflow-auto rounded-lg border bg-background p-4 text-xs leading-6" onMouseUp={handleViewerMouseUp}>{fileTextContent}</pre><textarea className="min-h-24 w-full rounded-lg border bg-background px-3 py-2 text-sm" onChange={(event) => { cancelAutoRetry(); setDocumentContext(event.target.value); }} placeholder="Paste a paper excerpt or dataset rows to ground the next CALYX turn." value={documentContext} /><div className="flex justify-end"><button className="rounded-md border px-3 py-2 text-xs hover:bg-muted disabled:opacity-50" disabled={!documentContext.trim()} onClick={addPastedDocumentContext} type="button">Add excerpt to message</button></div></div> : <p className="mt-4 text-sm text-muted-foreground">Preview is available tonight for PDFs, images, and text-oriented research files. Backend upload and canonical rendering remain blocked until the CALYX file contract is deployed.</p>}
+              {!selectedAttachment ? (
+                <p className="mt-4 text-sm text-muted-foreground">Select an attached paper or image to keep it visible while you talk to CALYX.</p>
+              ) : isCalyxPdfWorkspaceFile(selectedAttachment) ? (
+                previewUrl ? (
+                  <iframe className="mt-4 h-[28rem] w-full rounded-lg border bg-background" src={previewUrl} title={selectedAttachment.name} />
+                ) : (
+                  <p className="mt-4 text-sm text-muted-foreground">{pdfPreviewRefused ? "This file is not a readable PDF, so it is not shown." : "Preparing the PDF preview…"}</p>
+                )
+              ) : previewUrl && selectedAttachment.type.startsWith("image/") ? (
+                <img alt={selectedAttachment.name} className="mt-4 max-h-[28rem] w-full rounded-lg border object-contain" src={previewUrl} />
+              ) : fileTextContent ? (
+                <div className="mt-4 space-y-3">
+                  {structuredPreview ? (
+                    <div className="space-y-4 rounded-lg border bg-background p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-sm font-medium">Structured data preview</p>
+                        <p className="text-xs text-muted-foreground">{structuredPreview.summary}</p>
+                      </div>
+                      <div className="overflow-auto rounded-md border">
+                        <table className="min-w-full text-left text-xs">
+                          <thead className="bg-muted/60"><tr>{structuredPreview.columns.map((column) => <th className="px-3 py-2 font-medium" key={column}>{column}</th>)}</tr></thead>
+                          <tbody>{structuredPreview.rows.map((row, rowIndex) => <tr className="border-t align-top" key={`structured-row-${rowIndex}`}>{structuredPreview.columns.map((column) => <td className="px-3 py-2 text-muted-foreground" key={`${column}-${rowIndex}`}>{row[column] === null ? "—" : String(row[column])}</td>)}</tr>)}</tbody>
+                        </table>
+                      </div>
+                      {structuredPreview.chart ? (
+                        <ChartContainer className="h-56 w-full" config={{ value: { label: structuredPreview.chart.valueKey, color: "hsl(var(--primary))" } }}>
+                          <BarChart accessibilityLayer data={structuredPreview.chart.points}>
+                            <CartesianGrid vertical={false} />
+                            <XAxis axisLine={false} dataKey="label" minTickGap={24} tickLine={false} />
+                            <ChartTooltip content={<ChartTooltipContent hideLabel />} />
+                            <Bar dataKey="value" fill="var(--color-value)" radius={[6, 6, 0, 0]} />
+                          </BarChart>
+                        </ChartContainer>
+                      ) : null}
+                    </div>
+                  ) : null}
+                  <pre className="max-h-[28rem] overflow-auto rounded-lg border bg-background p-4 text-xs leading-6" onMouseUp={handleViewerMouseUp}>{fileTextContent}</pre>
+                  <textarea className="min-h-24 w-full rounded-lg border bg-background px-3 py-2 text-sm" onChange={(event) => { cancelAutoRetry(); setDocumentContext(event.target.value); }} placeholder="Paste a paper excerpt or dataset rows to ground the next CALYX turn." value={documentContext} />
+                  <div className="flex justify-end"><button className="rounded-md border px-3 py-2 text-xs hover:bg-muted disabled:opacity-50" disabled={!documentContext.trim()} onClick={addPastedDocumentContext} type="button">Add excerpt to message</button></div>
+                </div>
+              ) : (
+                <p className="mt-4 text-sm text-muted-foreground">Preview is available tonight for PDFs, images, and text-oriented research files. Backend upload and canonical rendering remain blocked until the CALYX file contract is deployed.</p>
+              )}
+              {selectedAttachment && isCalyxPdfWorkspaceFile(selectedAttachment) ? fileTextContent === null ? <p className="mt-3 rounded-lg border bg-background p-3 text-sm text-muted-foreground" role="status">Extracting selectable text from this PDF locally…</p> : fileTextContent ? <details className="mt-3 rounded-lg border bg-background" open><summary className="cursor-pointer px-3 py-2 text-sm font-medium">Extracted text · select an excerpt to ask CALYX</summary><pre className="max-h-[28rem] overflow-auto border-t p-4 text-xs leading-5" onMouseUp={handleViewerMouseUp}>{fileTextContent}</pre></details> : <p className="mt-3 rounded-lg border bg-background p-3 text-sm text-muted-foreground" role="status">{workspaceStatus || "No selectable PDF text is available."}</p> : null}
               {selectedDocumentText ? <p className="mt-3 text-xs text-muted-foreground">Selected text is ready to append to the next message.</p> : null}
             </section>
           </aside>
