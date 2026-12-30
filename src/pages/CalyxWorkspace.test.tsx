@@ -890,7 +890,7 @@ describe("CalyxWorkspace conversation lifecycle", () => {
     await flush(3);
 
     const input = container.querySelector('input[type="file"]') as HTMLInputElement;
-    const paper = new File(["pdf bytes"], "paper.pdf", { type: "application/pdf" });
+    const paper = new File(["%PDF-1.7 body"], "paper.pdf", { type: "application/pdf" });
     Object.defineProperty(input, "files", { configurable: true, value: [paper] });
     await act(async () => {
       input.dispatchEvent(new Event("change", { bubbles: true }));
@@ -914,6 +914,62 @@ describe("CalyxWorkspace conversation lifecycle", () => {
     expect((container.querySelector("#calyx-message") as HTMLTextAreaElement).value).toContain(
       '[From "paper.pdf"]\nselected paper excerpt',
     );
+  });
+
+  it.each([
+    ["declared as HTML", "text/html"],
+    ["declared as a PDF", "application/pdf"],
+    ["with no declared type", ""],
+  ])("never opens an HTML file named .pdf in the viewer (%s)", async (_case, type) => {
+    await act(async () => {
+      root.render(<MemoryRouter><CalyxWorkspace /></MemoryRouter>);
+    });
+    await flush(3);
+
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const page = new File(["<script>parent.document.title = 'ran'</script>"], "paper.pdf", { type });
+    Object.defineProperty(input, "files", { configurable: true, value: [page] });
+    await act(async () => {
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await flush(6);
+
+    expect(container.querySelector("iframe")).toBeNull();
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+    if (type !== "text/html") expect(container.textContent).toContain("This file is not a readable PDF, so it is not shown.");
+  });
+
+  it("does not send the text of an attached PDF with an unrelated message", async () => {
+    mocks.extractPdfText.mockResolvedValue({ text: "PRIVATE UNPUBLISHED RESULT", truncated: false });
+    mocks.createCalyxConversation.mockResolvedValue(buildConversation("pdf-thread"));
+    mocks.sendCalyxTurn.mockRejectedValue(new Error("stop here"));
+    await act(async () => {
+      root.render(<MemoryRouter><CalyxWorkspace /></MemoryRouter>);
+    });
+    await flush(3);
+
+    const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const paper = new File(["%PDF-1.7 body"], "paper.pdf", { type: "application/pdf" });
+    Object.defineProperty(input, "files", { configurable: true, value: [paper] });
+    await act(async () => {
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await flush(4);
+    expect(container.querySelector("pre")?.textContent).toBe("PRIVATE UNPUBLISHED RESULT");
+
+    await act(async () => {
+      mocks.pushTranscript("What is a pseudobulb?");
+    });
+    await act(async () => {
+      container.querySelector("form")?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    await flush(4);
+
+    expect(mocks.createCalyxConversation).toHaveBeenCalledTimes(1);
+    expect(mocks.sendCalyxTurn).toHaveBeenCalledTimes(1);
+    const sent = JSON.stringify([mocks.createCalyxConversation.mock.calls, mocks.sendCalyxTurn.mock.calls]);
+    expect(sent).toContain("paper.pdf");
+    expect(sent).not.toContain("PRIVATE UNPUBLISHED RESULT");
   });
 
   it("links to Mission Control when conversation history requires authentication", async () => {

@@ -202,3 +202,22 @@ test("6. selected PDF text can be added to a CALYX message while the paper stays
     '[From "calyx-paper.pdf"]\nCALYX PDF selection proof',
   );
 });
+
+/* ----------------------------------------------------------------- 7 ----- */
+
+test("7. an HTML file named .pdf is never opened as a page inside CALYX", async () => {
+  const hostile = "<!doctype html><script>parent.document.documentElement.dataset.ran = 'yes'</script>";
+  for (const mimeType of ["text/html", "application/pdf", ""]) {
+    await page.goto("/speak-with-calyx", { waitUntil: "domcontentloaded" });
+    await expect(page.locator("#calyx-message")).toBeVisible({ timeout: 20_000 });
+    await page.locator('input[type="file"]').setInputFiles({
+      name: "disguised.pdf",
+      mimeType,
+      buffer: Buffer.from(hostile),
+    });
+    await expect(page.getByText("disguised.pdf").first()).toBeVisible();
+    await page.waitForTimeout(1_000);
+    await expect(page.locator("iframe[title='disguised.pdf']")).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.dataset.ran ?? "no")).toBe("no");
+  }
+});

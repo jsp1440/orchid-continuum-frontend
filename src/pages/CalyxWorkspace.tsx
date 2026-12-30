@@ -11,6 +11,7 @@ import { useCalyxSpeechInput } from "@/hooks/useCalyxSpeechInput";
 import { useCalyxSpeechOutput } from "@/hooks/useCalyxSpeechOutput";
 import {
   buildCalyxTurnContext,
+  createCalyxPdfPreviewBlob,
   buildCalyxConversationExport,
   buildCalyxDocumentContextPrompt,
   buildStructuredWorkspacePreview,
@@ -506,6 +507,7 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
   }, [conversation?.messages, missions]);
   const selectedAttachment = selectedAttachmentIndex === null ? null : uploadedFiles[selectedAttachmentIndex] ?? null;
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [pdfPreviewRefused, setPdfPreviewRefused] = useState(false);
   const structuredPreview = useMemo(
     () => selectedAttachment && fileTextContent ? buildStructuredWorkspacePreview(selectedAttachment.name, fileTextContent) : null,
     [fileTextContent, selectedAttachment],
@@ -582,8 +584,21 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
   useEffect(() => { scrollAnchorRef.current?.scrollIntoView({ behavior: "smooth" }); }, [conversation?.messages, submitting, workspaceStatus]);
 
   useEffect(() => {
-    if (!selectedAttachment) { setPreviewUrl(null); return; }
-    if (!(isCalyxPdfWorkspaceFile(selectedAttachment) || selectedAttachment.type.startsWith("image/"))) { setPreviewUrl(null); return; }
+    setPreviewUrl(null);
+    setPdfPreviewRefused(false);
+    if (!selectedAttachment) return;
+    if (isCalyxPdfWorkspaceFile(selectedAttachment)) {
+      let cancelled = false;
+      let pdfUrl: string | null = null;
+      createCalyxPdfPreviewBlob(selectedAttachment).then((blob) => {
+        if (cancelled) return;
+        if (!blob) { setPdfPreviewRefused(true); return; }
+        pdfUrl = URL.createObjectURL(blob);
+        setPreviewUrl(pdfUrl);
+      }).catch(() => { if (!cancelled) setPdfPreviewRefused(true); });
+      return () => { cancelled = true; if (pdfUrl) URL.revokeObjectURL(pdfUrl); };
+    }
+    if (!selectedAttachment.type.startsWith("image/")) return;
     const objectUrl = URL.createObjectURL(selectedAttachment);
     setPreviewUrl(objectUrl);
     return () => { URL.revokeObjectURL(objectUrl); };
@@ -993,8 +1008,12 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
               <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Preview</p><h2 className="mt-2 text-2xl font-semibold">Scientific viewer</h2></div>{fileTextContent ? <button className="rounded-md border px-3 py-2 text-xs hover:bg-muted disabled:opacity-50" disabled={!fileTextContent} onClick={askAboutSelection} type="button">{selectedDocumentText ? "Ask CALYX about selection" : "Ask CALYX about visible text"}</button> : null}</div>
               {!selectedAttachment ? (
                 <p className="mt-4 text-sm text-muted-foreground">Select an attached paper or image to keep it visible while you talk to CALYX.</p>
-              ) : previewUrl && isCalyxPdfWorkspaceFile(selectedAttachment) ? (
-                <iframe className="mt-4 h-[28rem] w-full rounded-lg border bg-background" src={previewUrl} title={selectedAttachment.name} />
+              ) : isCalyxPdfWorkspaceFile(selectedAttachment) ? (
+                previewUrl ? (
+                  <iframe className="mt-4 h-[28rem] w-full rounded-lg border bg-background" src={previewUrl} title={selectedAttachment.name} />
+                ) : (
+                  <p className="mt-4 text-sm text-muted-foreground">{pdfPreviewRefused ? "This file is not a readable PDF, so it is not shown." : "Preparing the PDF preview…"}</p>
+                )
               ) : previewUrl && selectedAttachment.type.startsWith("image/") ? (
                 <img alt={selectedAttachment.name} className="mt-4 max-h-[28rem] w-full rounded-lg border object-contain" src={previewUrl} />
               ) : fileTextContent ? (
