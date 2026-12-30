@@ -44,19 +44,19 @@ const ExperimentChart: React.FC = () => {
     { label: 'Flowers that received pollen', intact: 83.33, removed: 70 },
   ];
   return (
-    <div className="grid gap-6 p-5 sm:p-8" role="img" aria-label="With the lobe intact, 75.30 percent of flowers had at least one pollinium removed and 83.33 percent of flowers received pollen. With the lobe cut away, 86.66 percent of flowers had at least one pollinium removed and 70.00 percent of flowers received pollen.">
+    <div className="grid gap-6 bg-[#F4F1E6] p-5 dark:bg-lex-surface sm:p-8" role="img" aria-label="With the lobe intact, 75.30 percent of flowers had at least one pollinium removed and 83.33 percent of flowers received pollen. With the lobe cut away, 86.66 percent of flowers had at least one pollinium removed and 70.00 percent of flowers received pollen.">
       {rows.map((row) => (
         <div key={row.label}>
-          <p className="text-[17px] font-semibold text-stone-900">{row.label}</p>
-          {([['Lobe intact', row.intact, '#4A7C59'], ['Lobe cut away', row.removed, '#C2571A']] as const).map(([name, value, colour]) => (
-            <div key={name} className="mt-2 grid grid-cols-[7.5rem,1fr] items-center gap-3 text-[15px] text-stone-800">
+          <p className="text-[1.0625rem] font-semibold text-lex-strong">{row.label}</p>
+          {([['Lobe intact', row.intact, 'bg-[#4A7C59] dark:bg-[#7FBF95]'], ['Lobe cut away', row.removed, 'bg-[#C2571A] dark:bg-[#F0995E]']] as const).map(([name, value, colour]) => (
+            <div key={name} className="mt-2 grid grid-cols-[7.5rem,1fr] items-center gap-3 text-[0.9375rem] text-lex-ink">
               <span>{name}</span>
-              <span className="flex items-center gap-2"><span className="h-6 rounded-r-sm" style={{ width: `${value * 0.8}%`, background: colour }} /><span className="font-semibold">{value.toFixed(2)}%</span></span>
+              <span className="flex items-center gap-2"><span className={`h-6 rounded-r-sm ${colour}`} style={{ width: `${value * 0.8}%` }} /><span className="font-semibold">{value.toFixed(2)}%</span></span>
             </div>
           ))}
         </div>
       ))}
-      <p className="text-[14px] text-stone-600">Percentages of flowers, 30 in each group. Stuck to: the space between the palpi (lobe intact), the eyes (lobe cut away).</p>
+      <p className="text-[0.875rem] text-lex-muted">Percentages of flowers, 30 in each group. Stuck to: the space between the palpi (lobe intact), the eyes (lobe cut away).</p>
     </div>
   );
 };

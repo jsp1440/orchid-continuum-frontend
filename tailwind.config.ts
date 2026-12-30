@@ -57,6 +57,26 @@ export default {
           DEFAULT: 'hsl(var(--card))',
           foreground: 'hsl(var(--card-foreground))'
         },
+        // Lexicon role colours; see "Lexicon reading surface" in src/index.css.
+        lex: {
+          paper: 'hsl(var(--lex-paper) / <alpha-value>)',
+          surface: 'hsl(var(--lex-surface) / <alpha-value>)',
+          soft: 'hsl(var(--lex-soft) / <alpha-value>)',
+          band: 'hsl(var(--lex-band) / <alpha-value>)',
+          tabs: 'hsl(var(--lex-tabs) / <alpha-value>)',
+          line: 'hsl(var(--lex-line) / <alpha-value>)',
+          'line-strong': 'hsl(var(--lex-line-strong) / <alpha-value>)',
+          strong: 'hsl(var(--lex-strong) / <alpha-value>)',
+          ink: 'hsl(var(--lex-ink) / <alpha-value>)',
+          body: 'hsl(var(--lex-body) / <alpha-value>)',
+          muted: 'hsl(var(--lex-muted) / <alpha-value>)',
+          faint: 'hsl(var(--lex-faint) / <alpha-value>)',
+          accent: 'hsl(var(--lex-accent) / <alpha-value>)',
+          link: 'hsl(var(--lex-link) / <alpha-value>)',
+          'link-deep': 'hsl(var(--lex-link-deep) / <alpha-value>)',
+          evidence: 'hsl(var(--lex-evidence) / <alpha-value>)',
+          eyebrow: 'hsl(var(--lex-eyebrow) / <alpha-value>)',
+        },
         sidebar: {
           DEFAULT: 'hsl(var(--sidebar-background))',
           foreground: 'hsl(var(--sidebar-foreground))',

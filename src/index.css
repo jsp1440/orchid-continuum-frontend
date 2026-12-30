@@ -201,6 +201,99 @@
 }
 
 /* ------------------------------------------------------------
+   Lexicon reading surface
+   Role colours for Lexicon components. The light values are the colours those
+   components already used, except that `faint` and `eyebrow` are slightly darker
+   so that they reach 4.5:1 on the footer. Dark and high-contrast values apply only inside
+   `.lexicon-themed`, so Lexicon pages that still use fixed light colours do not
+   become half dark.
+   ------------------------------------------------------------ */
+@layer base {
+  :root {
+    --lex-paper: 42.9 63.6% 97.8%;
+    --lex-surface: 0 0% 100%;
+    --lex-soft: 60 9.1% 97.8%;
+    --lex-band: 40 40% 94.1%;
+    --lex-tabs: 41.1 37.3% 90%;
+    --lex-line: 20 5.9% 90%;
+    --lex-line-strong: 24 5.7% 82.9%;
+    --lex-strong: 24 9.8% 10%;
+    --lex-ink: 12 6.5% 15.1%;
+    --lex-body: 30 6.2% 25.1%;
+    --lex-muted: 33.3 5.5% 32.4%;
+    --lex-faint: 25 5.7% 41.2%;
+    --lex-accent: 267.2 43.5% 43.7%;
+    --lex-link: 267.2 43.5% 43.7%;
+    --lex-link-deep: 267.4 45.5% 30.2%;
+    --lex-evidence: 139.5 31.4% 26.9%;
+    --lex-eyebrow: 138.3 25.3% 35.7%;
+  }
+
+  .dark .lexicon-themed {
+    --lex-paper: var(--background);
+    --lex-strong: var(--foreground);
+    --lex-line: var(--border);
+    --lex-line-strong: 139.3 12.2% 54.9%;
+    --lex-ink: 38.6 35% 92.2%;
+    --lex-body: 40 23.7% 85.1%;
+    --lex-muted: 41.1 15% 75.1%;
+    --lex-faint: 42.4 10.1% 66.9%;
+    --lex-accent: 266 42.3% 51.8%;
+    --lex-link: 271.9 75.6% 83.9%;
+    --lex-link-deep: 271.6 82.6% 91%;
+    --lex-evidence: 140.4 37.6% 75.5%;
+    --lex-eyebrow: 140.4 37.6% 75.5%;
+    --lex-surface: 146.4 30.9% 15.9%;
+    --lex-soft: 140.9 25.3% 17.8%;
+    --lex-band: 153.8 33.3% 9.4%;
+    --lex-tabs: 153.8 33.3% 9.4%;
+  }
+
+  [data-contrast='high'] .lexicon-themed {
+    --lex-line: 25 5.3% 44.7%;
+    --lex-line-strong: 30 6.2% 25.1%;
+    --lex-strong: 0 0% 0%;
+    --lex-ink: 0 0% 0%;
+    --lex-body: 24 9.8% 10%;
+    --lex-muted: 12 6.5% 15.1%;
+    --lex-faint: 30 6.2% 25.1%;
+    --lex-accent: 267.4 45.5% 30.2%;
+    --lex-link: 267.4 45.5% 30.2%;
+    --lex-link-deep: 269.5 53.4% 20.2%;
+    --lex-evidence: 144 32.6% 18%;
+    --lex-eyebrow: 144 32.6% 18%;
+  }
+
+  .dark[data-contrast='high'] .lexicon-themed {
+    --lex-paper: 146.7 36% 4.9%;
+    --lex-surface: 145 30% 7.8%;
+    --lex-soft: 144 33.3% 11.8%;
+    --lex-band: 146.7 36% 4.9%;
+    --lex-tabs: 146.7 36% 4.9%;
+    --lex-line: 140 14% 66.3%;
+    --lex-accent: 266 42.3% 51.8%;
+    --lex-line-strong: 140 16.1% 81.8%;
+    --lex-strong: 0 0% 100%;
+    --lex-ink: 0 0% 100%;
+    --lex-body: 0 0% 100%;
+    --lex-muted: 38.6 35% 92.2%;
+    --lex-faint: 40 23.7% 85.1%;
+    --lex-link: 270.9 85.4% 92%;
+    --lex-link-deep: 271.6 90.5% 95.9%;
+    --lex-evidence: 138.9 46.7% 85.3%;
+    --lex-eyebrow: 138.9 46.7% 85.3%;
+  }
+
+  /* The page edge shown when a tablet scrolls past the end. */
+  .dark body:has(.lexicon-themed) { background: hsl(var(--background)); }
+
+  /* Text size setting. Type in these components is sized in rem. */
+  html[data-text='small']:has(.lexicon-themed) { font-size: 93.75%; }
+  html[data-text='large']:has(.lexicon-themed) { font-size: 112.5%; }
+  html[data-text='xl']:has(.lexicon-themed) { font-size: 125%; }
+}
+
+/* ------------------------------------------------------------
    Markdown editor / preview (kept from prior build)
    ------------------------------------------------------------ */
 .markdown-editor {

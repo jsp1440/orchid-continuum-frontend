@@ -27,33 +27,33 @@ export const SequencePlayer: React.FC<{
   }, [playing, step, last]);
 
   const go = (next: number) => { setPlaying(false); setStep(Math.max(0, Math.min(last, next))); };
-  const button = `min-h-[48px] rounded-full px-5 text-[15px] font-semibold disabled:opacity-40 ${FOCUS}`;
+  const button = `min-h-[48px] rounded-full px-5 text-[0.9375rem] font-semibold disabled:opacity-40 ${FOCUS}`;
 
   return (
     <section aria-label={sequence.title}>
-      <h3 className="font-serif text-2xl text-stone-900" style={{ fontFamily: 'Georgia, serif' }}><SciText text={sequence.title} /></h3>
-      <p className="mt-1 text-[15px] text-stone-600">{sequence.lead}</p>
-      <div className="mt-4 overflow-hidden rounded-sm border border-stone-300 bg-[#F4F1E6]">
+      <h3 className="font-serif text-2xl text-lex-strong" style={{ fontFamily: 'Georgia, serif' }}><SciText text={sequence.title} /></h3>
+      <p className="mt-1 text-[0.9375rem] text-lex-muted">{sequence.lead}</p>
+      <div className="mt-4 overflow-hidden rounded-sm border border-lex-line-strong bg-[#F4F1E6]">
         {Scene ? <Scene stepId={current.id} reducedMotion={reducedMotion} /> : <div className="p-6"><PendingNote label="No drawing for this sequence yet" /></div>}
       </div>
       <ol className="mt-3 flex gap-1.5" aria-label="Steps">
         {sequence.steps.map((item, i) => (
-          <li key={item.id} className="flex-1"><button type="button" onClick={() => go(i)} aria-label={`Step ${i + 1}: ${item.title}`} aria-current={i === step ? 'step' : undefined} className={`flex h-11 w-full items-center rounded-sm ${FOCUS}`}><span className={`h-2 w-full rounded-full ${i <= step ? 'bg-[#6B3FA0]' : 'bg-stone-300'}`} /></button></li>
+          <li key={item.id} className="flex-1"><button type="button" onClick={() => go(i)} aria-label={`Step ${i + 1}: ${item.title}`} aria-current={i === step ? 'step' : undefined} className={`flex h-11 w-full items-center rounded-sm ${FOCUS}`}><span className={`h-2 w-full rounded-full ${i <= step ? 'bg-lex-accent dark:bg-lex-link' : 'bg-lex-line-strong dark:bg-lex-line'}`} /></button></li>
         ))}
       </ol>
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" onClick={() => go(step - 1)} disabled={step === 0} className={`${button} border border-stone-300 bg-white text-stone-800`}>Back</button>
-        <button type="button" onClick={() => go(step + 1)} disabled={step === last} className={`${button} bg-[#6B3FA0] text-white`}>Next step</button>
-        <button type="button" onClick={() => { if (step === last) setStep(0); setPlaying((on) => !on); }} className={`${button} border border-stone-300 bg-white text-stone-800`}>{playing ? 'Pause' : step === last ? 'Play again' : 'Play all'}</button>
-        <span className="ml-auto text-[14px] text-stone-500">Step {step + 1} of {last + 1}</span>
+        <button type="button" onClick={() => go(step - 1)} disabled={step === 0} className={`${button} border border-lex-line-strong bg-lex-surface text-lex-ink`}>Back</button>
+        <button type="button" onClick={() => go(step + 1)} disabled={step === last} className={`${button} bg-lex-accent text-white`}>Next step</button>
+        <button type="button" onClick={() => { if (step === last) setStep(0); setPlaying((on) => !on); }} className={`${button} border border-lex-line-strong bg-lex-surface text-lex-ink`}>{playing ? 'Pause' : step === last ? 'Play again' : 'Play all'}</button>
+        <span className="ml-auto text-[0.875rem] text-lex-faint">Step {step + 1} of {last + 1}</span>
       </div>
       <div aria-live={playing ? 'off' : 'polite'} className="mt-4 min-h-[190px]">
-        <h4 className="text-[18px] font-semibold text-stone-900">{current.title}</h4>
-        <p className="mt-1 text-[17px] leading-relaxed text-stone-800"><TermText text={current.narration} index={index} currentSlug={activeSlug} onSelect={onSelect} /></p>
-        {current.schematicNote ? <p className="mt-2 text-[14px] text-stone-600"><strong>Take care:</strong> <SciText text={current.schematicNote} /></p> : null}
+        <h4 className="text-[1.125rem] font-semibold text-lex-strong">{current.title}</h4>
+        <p className="mt-1 text-[1.0625rem] leading-relaxed text-lex-ink"><TermText text={current.narration} index={index} currentSlug={activeSlug} onSelect={onSelect} /></p>
+        {current.schematicNote ? <p className="mt-2 text-[0.875rem] text-lex-muted"><strong>Take care:</strong> <SciText text={current.schematicNote} /></p> : null}
         <div className="mt-3"><Citations refs={current.evidence} onCite={onCite} quotes /></div>
         <div className="mt-3 flex flex-wrap items-center gap-2" aria-label="Terms in this step">
-          {current.slugs.map((slug) => <button key={slug} type="button" onClick={() => onSelect(slug)} disabled={slug === activeSlug} className={`min-h-[44px] rounded-full border border-stone-300 bg-white px-4 text-[14px] text-stone-800 disabled:bg-stone-100 disabled:text-stone-500 ${FOCUS}`}>{labelFor(slug)}</button>)}
+          {current.slugs.map((slug) => <button key={slug} type="button" onClick={() => onSelect(slug)} disabled={slug === activeSlug} className={`min-h-[44px] rounded-full border border-lex-line-strong bg-lex-surface px-4 text-[0.875rem] text-lex-ink disabled:bg-lex-soft disabled:text-lex-faint ${FOCUS}`}>{labelFor(slug)}</button>)}
         </div>
       </div>
     </section>

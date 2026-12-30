@@ -5,7 +5,7 @@ import { AssetKindLabel, PendingNote } from '../ui';
 import { FOCUS, SciText } from './TermText';
 import { MAX_ZOOM, MIN_ZOOM, usePanZoom } from './usePanZoom';
 
-const CONTROL = `inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full border border-stone-300 bg-white px-3 text-[15px] font-medium text-stone-800 hover:bg-stone-50 disabled:opacity-40 ${FOCUS}`;
+const CONTROL = `inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full border border-lex-line-strong bg-lex-surface px-3 text-[0.9375rem] font-medium text-lex-ink hover:bg-lex-soft disabled:opacity-40 ${FOCUS}`;
 
 export const ZoomablePlate: React.FC<{
   plate: InteractivePlate; activeSlug?: string; onSelect: (slug: string) => void; onCite: (sourceId: string) => void;
@@ -34,9 +34,9 @@ export const ZoomablePlate: React.FC<{
     <figure className="m-0">
       <div className="flex flex-wrap items-center gap-2">
         <AssetKindLabel kind={plate.kind} />
-        {plate.origin === 'draft_plate' ? <span className="rounded-sm bg-[#7a2e5d] px-2 py-0.5 text-[11px] font-semibold text-white">Draft, not expert reviewed</span> : <span className="rounded-sm border border-[#4A7C59]/40 bg-[#4A7C59]/10 px-2 py-0.5 text-[11px] font-semibold text-[#2F5A3D]">Published figure, {plate.provenance?.license}</span>}
+        {plate.origin === 'draft_plate' ? <span className="rounded-sm bg-[#7a2e5d] px-2 py-0.5 text-[0.6875rem] font-semibold text-white">Draft, not expert reviewed</span> : <span className="rounded-sm border border-lex-eyebrow/40 bg-lex-eyebrow/10 px-2 py-0.5 text-[0.6875rem] font-semibold text-lex-evidence">Published figure, {plate.provenance?.license}</span>}
       </div>
-      <h4 className="mt-2 font-serif text-xl text-stone-900" style={{ fontFamily: 'Georgia, serif' }}><SciText text={plate.title} /></h4>
+      <h4 className="mt-2 font-serif text-xl text-lex-strong" style={{ fontFamily: 'Georgia, serif' }}><SciText text={plate.title} /></h4>
 
       {failed ? (
         <div className="mt-3"><PendingNote label="This plate is not included in this copy of the site." detail={plate.origin === 'draft_plate' ? 'Draft plates are held back until the owner chooses a licence and a botanist has checked them.' : 'The image file could not be loaded.'} /></div>
@@ -45,7 +45,7 @@ export const ZoomablePlate: React.FC<{
           <div
             ref={frameRef} {...handlers} onKeyDown={onKeyDown} tabIndex={0} role="group"
             aria-label={`${plate.title}. Pinch or use the zoom buttons to look closer; drag to move.`}
-            className={`relative mt-3 w-full select-none overflow-hidden rounded-sm border border-stone-300 bg-white ${view.scale > 1 ? 'cursor-grab' : ''} ${FOCUS}`}
+            className={`relative mt-3 w-full select-none overflow-hidden rounded-sm border border-lex-line-strong bg-[#ffffff] ${view.scale > 1 ? 'cursor-grab' : ''} ${FOCUS}`}
             style={{ aspectRatio: `${plate.width} / ${plate.height}`, maxHeight: '78vh', maxWidth: `calc(78vh * ${plate.width / plate.height})`, touchAction: view.scale > 1 ? 'none' : 'pan-y' }}
           >
             <div className="absolute inset-0 origin-top-left" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` }}>
@@ -58,7 +58,7 @@ export const ZoomablePlate: React.FC<{
                     onClick={() => { if (!wasDragged()) choose(spot, false); }}
                     className="group absolute flex h-9 w-9 items-center justify-center rounded-full focus:outline-none"
                     style={{ left: `${(spot.x / plate.width) * 100}%`, top: `${(spot.y / plate.height) * 100}%`, transform: `translate(-50%, -50%) scale(${1 / view.scale})` }}>
-                    <span className={`flex h-[22px] w-[22px] items-center justify-center rounded-full border-2 border-white text-[11px] font-bold leading-none text-white shadow group-focus-visible:ring-2 group-focus-visible:ring-[#6B3FA0] group-focus-visible:ring-offset-2 ${active ? 'bg-[#6B3FA0]' : 'bg-stone-800/85'}`}>{i + 1}</span>
+                    <span className={`flex h-[22px] w-[22px] items-center justify-center rounded-full border-2 border-white text-[0.6875rem] font-bold leading-none text-white shadow group-focus-visible:ring-2 group-focus-visible:ring-lex-link group-focus-visible:ring-offset-2 ${active ? 'bg-lex-accent' : 'bg-stone-800/85'}`}>{i + 1}</span>
                   </button>
                 );
               }) : null}
@@ -71,14 +71,14 @@ export const ZoomablePlate: React.FC<{
             <button type="button" className={CONTROL} onClick={reset} disabled={view.scale === 1}>Whole plate</button>
             <button type="button" className={CONTROL} onClick={() => setMarkers((on) => !on)} aria-pressed={!markers}>{markers ? 'Hide markers' : 'Show markers'}</button>
             {plate.unlabelled_url ? <button type="button" className={CONTROL} onClick={() => { setLabels((on) => !on); setOpen(null); }} aria-pressed={!labels}>{labels ? 'Test yourself' : 'Show labels'}</button> : null}
-            <span className="text-[13px] text-stone-500" aria-live="off">{Math.round(view.scale * 100)}%</span>
+            <span className="text-[0.8125rem] text-lex-faint" aria-live="off">{Math.round(view.scale * 100)}%</span>
           </div>
 
           <div aria-live="polite">
             {open ? (
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-sm border border-[#6B3FA0]/30 bg-[#6B3FA0]/[0.06] px-4 py-3">
-                <p className="text-[15px] text-stone-800"><strong><SciText text={open.label} />.</strong> <SciText text={open.note ?? (open.slug ? '' : 'No Lexicon record yet.')} /></p>
-                {open.slug && open.slug !== activeSlug ? <button type="button" onClick={() => onSelect(open.slug!)} className={`min-h-[44px] rounded-full bg-[#6B3FA0] px-4 text-sm font-semibold text-white ${FOCUS}`}>Open this term</button> : null}
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-sm border border-lex-link/30 bg-lex-accent/[0.06] px-4 py-3">
+                <p className="text-[0.9375rem] text-lex-ink"><strong><SciText text={open.label} />.</strong> <SciText text={open.note ?? (open.slug ? '' : 'No Lexicon record yet.')} /></p>
+                {open.slug && open.slug !== activeSlug ? <button type="button" onClick={() => onSelect(open.slug!)} className={`min-h-[44px] rounded-full bg-lex-accent px-4 text-sm font-semibold text-white ${FOCUS}`}>Open this term</button> : null}
               </div>
             ) : null}
           </div>
@@ -86,19 +86,19 @@ export const ZoomablePlate: React.FC<{
           {labels ? (
             <ol className="mt-3 flex flex-wrap gap-2" aria-label="Labeled parts">
               {plate.hotspots.map((spot, i) => (
-                <li key={spot.id}><button type="button" onClick={() => choose(spot, true)} className={`min-h-[44px] rounded-full border px-3 text-[14px] ${open?.id === spot.id ? 'border-[#6B3FA0] bg-[#6B3FA0] text-white' : 'border-stone-300 bg-white text-stone-700'} ${FOCUS}`}><span className="font-semibold">{i + 1}</span> <SciText text={spot.label} /></button></li>
+                <li key={spot.id}><button type="button" onClick={() => choose(spot, true)} className={`min-h-[44px] rounded-full border px-3 text-[0.875rem] ${open?.id === spot.id ? 'border-lex-link bg-lex-accent text-white' : 'border-lex-line-strong bg-lex-surface text-lex-body'} ${FOCUS}`}><span className="font-semibold">{i + 1}</span> <SciText text={spot.label} /></button></li>
               ))}
             </ol>
-          ) : <p className="mt-3 text-[14px] text-stone-600">Name each numbered part, then tap its marker to check.</p>}
+          ) : <p className="mt-3 text-[0.875rem] text-lex-muted">Name each numbered part, then tap its marker to check.</p>}
         </>
       )}
 
-      <figcaption className="mt-4 space-y-2 text-[14px] leading-relaxed text-stone-600">
-        <p className="text-stone-700"><SciText text={plate.caption ?? ''} /></p>
-        {plate.limits ? <p><strong className="text-stone-700">Take care:</strong> <SciText text={plate.limits} /></p> : null}
+      <figcaption className="mt-4 space-y-2 text-[0.875rem] leading-relaxed text-lex-muted">
+        <p className="text-lex-body"><SciText text={plate.caption ?? ''} /></p>
+        {plate.limits ? <p><strong className="text-lex-body">Take care:</strong> <SciText text={plate.limits} /></p> : null}
         <p>
           {plate.origin === 'published_figure' ? <>{plate.provenance?.illustrator_or_photographer}, {plate.provenance?.license}. {plate.provenance?.citation} </> : <>{plate.provenance?.ai_generation_disclosure} {plate.provenance?.license}. </>}
-          <button type="button" onClick={() => onCite(plate.sourceIds[0])} className={`rounded-sm py-1 font-medium text-[#2F5A3D] underline underline-offset-2 ${FOCUS}`}>{plate.origin === 'published_figure' ? 'Source' : 'References used'}</button>
+          <button type="button" onClick={() => onCite(plate.sourceIds[0])} className={`rounded-sm py-1 font-medium text-lex-evidence underline underline-offset-2 ${FOCUS}`}>{plate.origin === 'published_figure' ? 'Source' : 'References used'}</button>
         </p>
       </figcaption>
     </figure>

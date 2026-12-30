@@ -13,7 +13,7 @@ import { Citations, FOCUS, SciText, TermText } from './TermText';
 import { ZoomablePlate } from './ZoomablePlate';
 
 export const DEFAULT_INTERACTIVE_SLUG = 'pollination';
-const TAB = 'min-h-[48px] flex-1 rounded-sm px-3 text-[15px] text-stone-700 data-[state=active]:bg-white data-[state=active]:text-[#6B3FA0] sm:flex-none sm:px-5';
+const TAB = 'min-h-[48px] flex-1 rounded-sm px-3 text-[0.9375rem] text-lex-body data-[state=active]:bg-lex-surface data-[state=active]:text-lex-link dark:data-[state=active]:bg-lex-accent dark:data-[state=active]:text-white sm:flex-none sm:px-5';
 
 export const InteractiveReferenceView: React.FC<{
   entries: LexiconEntry[]; slug?: string; onSelect: (slug: string) => void; onOpenEntry: (slug: string) => void;
@@ -56,39 +56,39 @@ export const InteractiveReferenceView: React.FC<{
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
-      <p role="note" className="rounded-sm border border-amber-300 bg-amber-50 px-4 py-3 text-[14px] leading-relaxed text-amber-950"><strong>Prototype.</strong> This interactive reference is under construction. No botanist has reviewed its drawings, labels or explanations.</p>
+      <p role="note" className="rounded-sm border border-amber-300 bg-amber-50 dark:border-amber-300/50 dark:bg-amber-300/10 px-4 py-3 dark:text-amber-100 text-[0.875rem] leading-relaxed text-amber-950"><strong>Prototype.</strong> This interactive reference is under construction. No botanist has reviewed its drawings, labels or explanations.</p>
 
       <div className="mt-6 lg:grid lg:grid-cols-[270px,minmax(0,1fr)] lg:gap-8">
         <aside className="hidden lg:block"><div className="sticky top-28 h-[calc(100vh-9rem)]">{panel('lexicon-interactive')}</div></aside>
 
         <div className="min-w-0">
           <div className="mb-5 lg:hidden">
-            <button type="button" onClick={() => setIndexOpen(true)} className={`flex min-h-[48px] w-full items-center justify-between rounded-sm border border-stone-300 bg-white px-4 text-left text-[16px] text-stone-700 ${FOCUS}`}><span>Search all {terms.length} terms</span><svg aria-hidden viewBox="0 0 20 20" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.6"><circle cx="8.5" cy="8.5" r="5.5" /><path d="M13 13l4 4" strokeLinecap="round" /></svg></button>
+            <button type="button" onClick={() => setIndexOpen(true)} className={`flex min-h-[48px] w-full items-center justify-between rounded-sm border border-lex-line-strong bg-lex-surface px-4 text-left text-[1rem] text-lex-body ${FOCUS}`}><span>Search all {terms.length} terms</span><svg aria-hidden viewBox="0 0 20 20" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.6"><circle cx="8.5" cy="8.5" r="5.5" /><path d="M13 13l4 4" strokeLinecap="round" /></svg></button>
           </div>
 
           {!entry ? (
-            <div className="py-16 text-center"><h2 className="font-serif text-3xl text-stone-900" style={{ fontFamily: 'Georgia, serif' }}>That term is not in the Lexicon</h2><button type="button" onClick={() => select(DEFAULT_INTERACTIVE_SLUG)} className={`mt-5 min-h-[48px] rounded-full bg-[#6B3FA0] px-6 font-semibold text-white ${FOCUS}`}>Start with pollination</button></div>
+            <div className="py-16 text-center"><h2 className="font-serif text-3xl text-lex-strong" style={{ fontFamily: 'Georgia, serif' }}>That term is not in the Lexicon</h2><button type="button" onClick={() => select(DEFAULT_INTERACTIVE_SLUG)} className={`mt-5 min-h-[48px] rounded-full bg-lex-accent px-6 font-semibold text-white ${FOCUS}`}>Start with pollination</button></div>
           ) : (
             <article>
               <header>
-                <h2 ref={heading} tabIndex={-1} className="font-serif text-4xl leading-tight text-stone-900 focus:outline-none sm:text-5xl" style={{ fontFamily: 'Georgia, serif' }}>{entry.preferred_term}</h2>
+                <h2 ref={heading} tabIndex={-1} className="font-serif text-4xl leading-tight text-lex-strong focus:outline-none sm:text-5xl" style={{ fontFamily: 'Georgia, serif' }}>{entry.preferred_term}</h2>
                 <div className="mt-3 flex flex-wrap items-center gap-2">
                   <ReviewStateChip state={entry.review_state ?? 'draft'} />
-                  <span className="text-[14px] text-stone-600">{prototype ? 'New draft term, not yet a Lexicon record' : entry.category}</span>
+                  <span className="text-[0.875rem] text-lex-muted">{prototype ? 'New draft term, not yet a Lexicon record' : entry.category}</span>
                 </div>
-                <p className="mt-4 max-w-3xl text-[19px] leading-relaxed text-stone-800">{entry.quick_definition ? <TermText text={entry.quick_definition} index={index} currentSlug={slug} onSelect={select} /> : 'No definition has been written yet.'}</p>
-                {concept ? <div className="mt-4 max-w-3xl border-l-2 border-[#4A7C59] pl-4"><p className="text-[16px] leading-relaxed text-stone-700"><TermText text={concept.takeaway} index={index} currentSlug={slug} onSelect={select} /></p><div className="mt-1"><Citations refs={concept.evidence} onCite={cite} /></div></div> : null}
+                <p className="mt-4 max-w-3xl text-[1.1875rem] leading-relaxed text-lex-ink">{entry.quick_definition ? <TermText text={entry.quick_definition} index={index} currentSlug={slug} onSelect={select} /> : 'No definition has been written yet.'}</p>
+                {concept ? <div className="mt-4 max-w-3xl border-l-2 border-lex-eyebrow pl-4"><p className="text-[1rem] leading-relaxed text-lex-body"><TermText text={concept.takeaway} index={index} currentSlug={slug} onSelect={select} /></p><div className="mt-1"><Citations refs={concept.evidence} onCite={cite} /></div></div> : null}
                 {entry.related_terminology?.length ? (
-                  <div className="mt-5"><h3 className="text-[14px] font-semibold text-stone-700">Related terms</h3>
+                  <div className="mt-5"><h3 className="text-[0.875rem] font-semibold text-lex-body">Related terms</h3>
                     <ul className="mt-2 flex flex-wrap gap-2">{entry.related_terminology.map((label) => {
                       const target = resolveTerm(index, label);
-                      return <li key={label}>{target && target !== slug ? <button type="button" onClick={() => select(target)} className={`min-h-[44px] rounded-full border border-[#6B3FA0]/40 bg-white px-4 text-[15px] font-medium text-[#6B3FA0] ${FOCUS}`}>{label}</button> : <span className="inline-flex min-h-[44px] items-center rounded-full border border-dashed border-stone-300 px-4 text-[14px] text-stone-500">{label}, no record yet</span>}</li>;
+                      return <li key={label}>{target && target !== slug ? <button type="button" onClick={() => select(target)} className={`min-h-[44px] rounded-full border border-lex-link/40 bg-lex-surface px-4 text-[0.9375rem] font-medium text-lex-link ${FOCUS}`}>{label}</button> : <span className="inline-flex min-h-[44px] items-center rounded-full border border-dashed border-lex-line-strong px-4 text-[0.875rem] text-lex-faint">{label}, no record yet</span>}</li>;
                     })}</ul>
                   </div>
                 ) : null}
                 <div className="mt-5 flex flex-wrap gap-2">
-                  <button type="button" onClick={() => setDrawer({ open: true })} className={`min-h-[48px] rounded-full bg-[#4A7C59] px-5 text-[15px] font-semibold text-white hover:bg-[#3C6549] ${FOCUS}`}>Sources ({sources.length})</button>
-                  {!prototype ? <button type="button" onClick={() => onOpenEntry(slug)} className={`min-h-[48px] rounded-full border border-stone-400 px-5 text-[15px] font-medium text-stone-800 hover:bg-white ${FOCUS}`}>Full Lexicon entry</button> : null}
+                  <button type="button" onClick={() => setDrawer({ open: true })} className={`min-h-[48px] rounded-full bg-[#4A7C59] px-5 text-[0.9375rem] font-semibold text-white hover:bg-[#3C6549] ${FOCUS}`}>Sources ({sources.length})</button>
+                  {!prototype ? <button type="button" onClick={() => onOpenEntry(slug)} className={`min-h-[48px] rounded-full border border-lex-line-strong px-5 text-[0.9375rem] font-medium text-lex-ink hover:bg-lex-surface ${FOCUS}`}>Full Lexicon entry</button> : null}
                 </div>
               </header>
 
@@ -96,13 +96,13 @@ export const InteractiveReferenceView: React.FC<{
 
               {concept ? (
                 <Tabs value={tab} onValueChange={setTab} className="mt-8">
-                  <TabsList className="flex h-auto w-full justify-start gap-1 rounded-sm bg-[#EFE9DC] p-1 sm:w-auto sm:inline-flex">
+                  <TabsList className="flex h-auto w-full justify-start gap-1 rounded-sm bg-lex-tabs p-1 sm:w-auto sm:inline-flex">
                     {plates.length ? <TabsTrigger value="plates" className={TAB}>Plates</TabsTrigger> : null}
                     {sequences.length ? <TabsTrigger value="steps" className={TAB}>Step by step</TabsTrigger> : null}
                     {media.length ? <TabsTrigger value="media" className={TAB}>Video</TabsTrigger> : null}
                   </TabsList>
                   <TabsContent value="plates" className="mt-4">
-                    {plates.length > 1 ? <div className="mb-4 flex gap-2 overflow-x-auto pb-2" role="group" aria-label="Choose a plate">{plates.map((item) => <button key={item.id} type="button" onClick={() => setPlateId(item.id)} aria-pressed={item.id === plate?.id} className={`min-h-[52px] w-[190px] flex-none rounded-sm border px-3 py-2 text-left text-[14px] leading-snug ${item.id === plate?.id ? 'border-[#6B3FA0] bg-[#6B3FA0]/[0.08] font-semibold text-[#4A2A70]' : 'border-stone-300 bg-white text-stone-700'} ${FOCUS}`}><SciText text={item.title} /></button>)}</div> : null}
+                    {plates.length > 1 ? <div className="mb-4 flex gap-2 overflow-x-auto pb-2" role="group" aria-label="Choose a plate">{plates.map((item) => <button key={item.id} type="button" onClick={() => setPlateId(item.id)} aria-pressed={item.id === plate?.id} className={`min-h-[52px] w-[190px] flex-none rounded-sm border px-3 py-2 text-left text-[0.875rem] leading-snug ${item.id === plate?.id ? 'border-lex-link bg-lex-accent/[0.08] font-semibold text-lex-link-deep' : 'border-lex-line-strong bg-lex-surface text-lex-body'} ${FOCUS}`}><SciText text={item.title} /></button>)}</div> : null}
                     {plate ? <ZoomablePlate plate={plate} activeSlug={slug} onSelect={select} onCite={cite} /> : null}
                   </TabsContent>
                   <TabsContent value="steps" className="mt-4">{sequences.map((sequence) => <SequencePlayer key={sequence.id} sequence={sequence} index={index} activeSlug={slug} labelFor={labelFor} onSelect={select} onCite={cite} />)}</TabsContent>
@@ -110,14 +110,14 @@ export const InteractiveReferenceView: React.FC<{
                 </Tabs>
               ) : <div className="mt-8"><PendingNote label="No interactive plate or animation for this term yet." detail="The definition and related terms above come from the existing Lexicon record." /></div>}
 
-              {concept?.exception ? <section className="mt-8 rounded-sm border border-stone-200 bg-white p-5"><h3 className="text-[16px] font-semibold text-stone-900">Not every orchid does this</h3><p className="mt-1 text-[15px] leading-relaxed text-stone-700"><SciText text={concept.exception.text} /></p><div className="mt-2"><Citations refs={concept.exception.evidence} onCite={cite} /></div></section> : null}
+              {concept?.exception ? <section className="mt-8 rounded-sm border border-lex-line bg-lex-surface p-5"><h3 className="text-[1rem] font-semibold text-lex-strong">Not every orchid does this</h3><p className="mt-1 text-[0.9375rem] leading-relaxed text-lex-body"><SciText text={concept.exception.text} /></p><div className="mt-2"><Citations refs={concept.exception.evidence} onCite={cite} /></div></section> : null}
             </article>
           )}
         </div>
       </div>
 
       <Sheet open={indexOpen} onOpenChange={setIndexOpen}>
-        <SheetContent side="left" className="flex w-[88%] flex-col bg-[#FDFBF6] p-5 pt-14 text-stone-900 sm:max-w-[400px]">
+        <SheetContent side="left" className="lexicon-themed flex w-[88%] flex-col bg-lex-paper p-5 pt-14 text-lex-strong sm:max-w-[400px] [&>button]:flex [&>button]:h-11 [&>button]:w-11 [&>button]:items-center [&>button]:justify-center">
           <SheetTitle className="sr-only">Term index</SheetTitle><SheetDescription className="sr-only">Search and open any Lexicon term.</SheetDescription>
           <div className="min-h-0 flex-1">{panel('lexicon-interactive-sheet')}</div>
         </SheetContent>
