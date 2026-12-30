@@ -55,6 +55,8 @@ describe('public Research Station researcher profile', () => {
 
     expect(container.querySelector('h1')?.textContent).toBe('Jeffery Scott Parham');
     expect(container.textContent).toContain('Founder and Principal Developer of Orchid Continuum');
+    const emailLink = container.querySelector<HTMLAnchorElement>('a[href="mailto:Jeffery@orchidcontinuum.org"]');
+    expect(emailLink?.textContent).toBe('Jeffery@orchidcontinuum.org');
     expect(container.textContent).toContain('President of the Five Cities Orchid Society');
     expect(container.textContent).toContain('M.S., Plant Pathology');
     expect(container.textContent).toContain('USDA Horticultural Crops Research Laboratory');
@@ -88,8 +90,18 @@ describe('public Research Station researcher profile', () => {
       '@type': 'Person',
       name: 'Jeffery Scott Parham',
       jobTitle: 'Botanist and Orchid Researcher',
+      email: 'Jeffery@orchidcontinuum.org',
     });
     expect(script?.textContent).not.toMatch(/ORCID|publication|grant/i);
+  });
+
+  it('publishes the same owner-approved institutional contact in crawler-readable HTML', () => {
+    const html = readFileSync('public/researcher-jeffery-scott-parham.html', 'utf8');
+    const parsed = new DOMParser().parseFromString(html, 'text/html');
+    expect(parsed.querySelector('h1')?.textContent).toBe('Jeffery Scott Parham');
+    expect(parsed.body.textContent).toContain('Founder and Principal Developer of Orchid Continuum');
+    expect(parsed.querySelector('a[href="mailto:Jeffery@orchidcontinuum.org"]')?.textContent).toBe('Jeffery@orchidcontinuum.org');
+    expect(JSON.parse(parsed.querySelector('script[type="application/ld+json"]')?.textContent ?? '{}').email).toBe('Jeffery@orchidcontinuum.org');
   });
 
   it('keeps the stable researcher route public while the research workspace stays protected', () => {
