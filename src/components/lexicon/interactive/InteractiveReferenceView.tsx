@@ -2,8 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { LexiconEntry } from '@/data/types';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { buildTermIndex, getMaterial, isPrototypeTerm, resolveTerm, withPrototypeTerms } from '@/lib/lexiconInteractive';
-import { PendingNote, ReviewStateChip } from '../ui';
+import { buildTermIndex, getMaterial, isDisputed, isPrototypeTerm, isSharedName, resolveTerm, sharedNames, withPrototypeTerms } from '@/lib/lexiconInteractive';
+import { CERTAINTY_LABELS, PendingNote, ReviewStateChip } from '../ui';
 import { ConceptMap } from './ConceptMap';
 import { MediaGallery } from './MediaGallery';
 import { SequencePlayer } from './SequencePlayer';
@@ -20,6 +20,7 @@ export const InteractiveReferenceView: React.FC<{
 }> = ({ entries, slug = DEFAULT_INTERACTIVE_SLUG, onSelect, onOpenEntry }) => {
   const terms = useMemo(() => withPrototypeTerms(entries), [entries]);
   const index = useMemo(() => buildTermIndex(terms), [terms]);
+  const shared = useMemo(() => sharedNames(terms), [terms]);
   const entry = terms.find((item) => item.slug === slug);
   const material = useMemo(() => getMaterial(slug), [slug]);
   const { concept, plates, sequences, media, sets, sources } = material;
@@ -75,14 +76,16 @@ export const InteractiveReferenceView: React.FC<{
                 <div className="mt-3 flex flex-wrap items-center gap-2">
                   <ReviewStateChip state={entry.review_state ?? 'draft'} />
                   <span className="text-[0.875rem] text-lex-muted">{prototype ? 'New draft term, not yet a Lexicon record' : entry.category}</span>
+                  {entry.certainty_summary ? <span className="text-[0.875rem] text-lex-muted">Certainty: {CERTAINTY_LABELS[entry.certainty_summary]}</span> : null}
                 </div>
                 <p className="mt-4 max-w-3xl text-[1.1875rem] leading-relaxed text-lex-ink">{entry.quick_definition ? <TermText text={entry.quick_definition} index={index} currentSlug={slug} onSelect={select} /> : 'No definition has been written yet.'}</p>
+                {isDisputed(entry.certainty_summary) ? <p role="note" className="mt-3 max-w-3xl border-l-2 border-lex-link pl-4 text-[1rem] leading-relaxed text-lex-body"><strong>Disputed.</strong> The Lexicon does not treat this term as settled. Read the definition as one view.</p> : null}
                 {concept ? <div className="mt-4 max-w-3xl border-l-2 border-lex-eyebrow pl-4"><p className="text-[1rem] leading-relaxed text-lex-body"><TermText text={concept.takeaway} index={index} currentSlug={slug} onSelect={select} /></p><div className="mt-1"><Citations refs={concept.evidence} onCite={cite} /></div></div> : null}
                 {entry.related_terminology?.length ? (
                   <div className="mt-5"><h3 className="text-[0.875rem] font-semibold text-lex-body">Related terms</h3>
                     <ul className="mt-2 flex flex-wrap gap-2">{entry.related_terminology.map((label) => {
                       const target = resolveTerm(index, label);
-                      return <li key={label}>{target && target !== slug ? <button type="button" onClick={() => select(target)} className={`min-h-[44px] rounded-full border border-lex-link/40 bg-lex-surface px-4 text-[0.9375rem] font-medium text-lex-link ${FOCUS}`}>{label}</button> : <span className="inline-flex min-h-[44px] items-center rounded-full border border-dashed border-lex-line-strong px-4 text-[0.875rem] text-lex-faint">{label}, no record yet</span>}</li>;
+                      return <li key={label}>{target && target !== slug ? <button type="button" onClick={() => select(target)} className={`min-h-[44px] rounded-full border border-lex-link/40 bg-lex-surface px-4 text-[0.9375rem] font-medium text-lex-link ${FOCUS}`}>{label}</button> : <span className="inline-flex min-h-[44px] items-center rounded-full border border-dashed border-lex-line-strong px-4 text-[0.875rem] text-lex-faint">{label}, {isSharedName(shared, label) ? 'used for more than one term' : 'no record yet'}</span>}</li>;
                     })}</ul>
                   </div>
                 ) : null}

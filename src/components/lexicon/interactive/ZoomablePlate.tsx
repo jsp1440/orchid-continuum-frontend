@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import type { InteractivePlate, PlateHotspot } from '@/data/lexiconInteractive';
-import { assetUrl } from '@/lib/lexiconInteractive';
+import { assetUrl, isObservation } from '@/lib/lexiconInteractive';
 import { AssetKindLabel, PendingNote } from '../ui';
-import { FOCUS, SciText } from './TermText';
+import { EvidenceRole, FOCUS, SciText } from './TermText';
 import { MAX_ZOOM, MIN_ZOOM, usePanZoom } from './usePanZoom';
 
 const CONTROL = `inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full border border-lex-line-strong bg-lex-surface px-3 text-[0.9375rem] font-medium text-lex-ink hover:bg-lex-soft disabled:opacity-40 ${FOCUS}`;
@@ -36,6 +36,7 @@ export const ZoomablePlate: React.FC<{
         <AssetKindLabel kind={plate.kind} />
         {plate.origin === 'draft_plate' ? <span className="rounded-sm bg-[#7a2e5d] px-2 py-0.5 text-[0.6875rem] font-semibold text-white">Draft, not expert reviewed</span> : <span className="rounded-sm border border-lex-eyebrow/40 bg-lex-eyebrow/10 px-2 py-0.5 text-[0.6875rem] font-semibold text-lex-evidence">Published figure, {plate.provenance?.license}</span>}
       </div>
+      <EvidenceRole observation={isObservation(plate.kind)} />
       <h4 className="mt-2 font-serif text-xl text-lex-strong" style={{ fontFamily: 'Georgia, serif' }}><SciText text={plate.title} /></h4>
 
       {failed ? (

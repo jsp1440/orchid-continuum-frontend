@@ -4,7 +4,7 @@ import { useReducedMotion } from '@/contexts/DisplayPreferences';
 import type { TermIndex } from '@/lib/lexiconInteractive';
 import { PendingNote } from '../ui';
 import { scenes } from './scenes';
-import { Citations, FOCUS, SciText, TermText } from './TermText';
+import { Citations, EvidenceRole, FOCUS, SciText, TermText } from './TermText';
 
 const STEP_MS = 6500;
 
@@ -33,6 +33,7 @@ export const SequencePlayer: React.FC<{
     <section aria-label={sequence.title}>
       <h3 className="font-serif text-2xl text-lex-strong" style={{ fontFamily: 'Georgia, serif' }}><SciText text={sequence.title} /></h3>
       <p className="mt-1 text-[0.9375rem] text-lex-muted">{sequence.lead}</p>
+      <EvidenceRole observation={false} />
       <div className="mt-4 overflow-hidden rounded-sm border border-lex-line-strong bg-[#F4F1E6]">
         {Scene ? <Scene stepId={current.id} reducedMotion={reducedMotion} /> : <div className="p-6"><PendingNote label="No drawing for this sequence yet" /></div>}
       </div>

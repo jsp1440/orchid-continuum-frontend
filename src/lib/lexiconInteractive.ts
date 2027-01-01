@@ -1,4 +1,4 @@
-import type { LexiconEntry } from '@/data/types';
+import type { AssetKind, CertaintyLevel, LexiconEntry } from '@/data/types';
 import {
   interactiveReference, type EvidenceRef, type InteractiveConcept, type InteractiveReference, type InteractiveSource,
 } from '@/data/lexiconInteractive';
@@ -26,12 +26,31 @@ function namesOf(entry: LexiconEntry): string[] {
 
 export type TermIndex = Map<string, string>;
 
-/** Every known name of a term, mapped to its slug. The first record to claim a name keeps it. */
+/** Names that more than one term claims, with the slugs that claim them. */
+export function sharedNames(entries: LexiconEntry[]): Map<string, string[]> {
+  const claims = new Map<string, Set<string>>();
+  entries.forEach((entry) => namesOf(entry).forEach((name) => claims.set(name, (claims.get(name) ?? new Set()).add(entry.slug))));
+  return new Map([...claims].filter(([, slugs]) => slugs.size > 1).map(([name, slugs]) => [name, [...slugs].sort()]));
+}
+
+/** Every known name of a term, mapped to its slug. A name that two terms claim links to neither, so no reader is sent to a guess. */
 export function buildTermIndex(entries: LexiconEntry[]): TermIndex {
   const index: TermIndex = new Map();
-  entries.forEach((entry) => namesOf(entry).forEach((name) => { if (!index.has(name)) index.set(name, entry.slug); }));
+  const shared = sharedNames(entries);
+  entries.forEach((entry) => namesOf(entry).forEach((name) => { if (!shared.has(name)) index.set(name, entry.slug); }));
   return index;
 }
+
+export const isSharedName = (shared: Map<string, string[]>, label: string): boolean => shared.has(key(label));
+
+/** Only an image of a real specimen is an observation. Every drawing is an illustration, whoever made it. */
+export const isObservation = (kind: AssetKind): boolean => kind === 'photograph' || kind === 'annotated_photograph';
+
+export const isDisputed = (certainty?: CertaintyLevel): boolean => certainty === 'competing_hypotheses' || certainty === 'unresolved';
+
+const isWebAddress = (value?: string): boolean => {
+  try { return ['https:', 'http:'].includes(new URL(value ?? '').protocol); } catch { return false; }
+};
 
 export const resolveTerm = (index: TermIndex, label: string): string | undefined => index.get(key(label));
 
@@ -100,7 +119,8 @@ export function getMaterial(slug: string, reference: InteractiveReference = inte
 /** Problems that would leave a reader with a dead link, an unsourced claim or an unlicensed picture. */
 export function validateReference(reference: InteractiveReference, entries: LexiconEntry[], scenes: string[]): string[] {
   const problems: string[] = [];
-  const slugs = new Set(withPrototypeTerms(entries, reference).map((entry) => entry.slug));
+  const terms = withPrototypeTerms(entries, reference);
+  const slugs = new Set(terms.map((entry) => entry.slug));
   const sources = new Set(reference.sources.map((source) => source.id));
   const needSlug = (slug: string | undefined, where: string) => { if (slug && !slugs.has(slug)) problems.push(`${where}: unknown term "${slug}"`); };
   const needEvidence = (refs: EvidenceRef[], where: string) => {
@@ -110,9 +130,17 @@ export function validateReference(reference: InteractiveReference, entries: Lexi
   const unique = (items: { id: string }[], where: string) => {
     if (new Set(items.map((item) => item.id)).size !== items.length) problems.push(`${where}: duplicate id`);
   };
+  const uniqueSlug = (items: { slug: string }[], where: string) => {
+    items.forEach((item, i) => { if (items.findIndex((other) => other.slug === item.slug) !== i) problems.push(`${where}: duplicate term "${item.slug}"`); });
+  };
+  uniqueSlug(reference.concepts, 'concepts'); uniqueSlug(reference.prototypeTerms, 'prototype terms');
+  sharedNames(terms).forEach((claimants, name) => problems.push(`name "${name}": claimed by ${claimants.join(' and ')}`));
   unique(reference.sources, 'sources'); unique(reference.plates, 'plates'); unique(reference.sequences, 'sequences'); unique(reference.media, 'media');
 
-  reference.sources.forEach((source) => { if (!source.doi || !source.license || !source.licenseUrl) problems.push(`source ${source.id}: missing DOI or licence`); });
+  reference.sources.forEach((source) => {
+    if (!source.doi || !source.license || !source.licenseUrl) problems.push(`source ${source.id}: missing DOI or licence`);
+    if (!/^10\.\d{4,9}\/\S+$/.test(source.doi ?? '') || !isWebAddress(source.url) || !isWebAddress(source.licenseUrl)) problems.push(`source ${source.id}: broken link`);
+  });
   reference.prototypeTerms.forEach((term) => {
     needEvidence(term.evidence, `term ${term.slug}`);
     if (term.review_state !== 'draft') problems.push(`term ${term.slug}: prototype terms must stay draft`);
@@ -122,6 +150,8 @@ export function validateReference(reference: InteractiveReference, entries: Lexi
     unique(plate.hotspots, where);
     if (!plate.sourceIds.length) problems.push(`${where}: no source`);
     plate.sourceIds.forEach((id) => { if (!sources.has(id)) problems.push(`${where}: unknown source "${id}"`); });
+    if (!plate.url || !plate.alt_text) problems.push(`${where}: missing picture or description`);
+    if (plate.origin === 'draft_plate' && isObservation(plate.kind)) problems.push(`${where}: drawing labelled as an observation`);
     if (!plate.provenance?.license) problems.push(`${where}: no licence statement`);
     if (plate.origin === 'draft_plate' && plate.status !== 'awaiting_review') problems.push(`${where}: draft plate not marked as awaiting review`);
     plate.hotspots.forEach((spot) => {

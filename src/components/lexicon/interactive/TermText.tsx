@@ -19,9 +19,18 @@ export const TermText: React.FC<{ text: string; index: TermIndex; currentSlug?: 
   </>
 );
 
+/** Says whether a picture shows real specimens or explains an idea. */
+export const EvidenceRole: React.FC<{ observation: boolean }> = ({ observation }) => (
+  <p className="mt-2 text-[0.875rem] text-lex-muted">{observation
+    ? <><strong className="text-lex-body">Observation.</strong> Recorded from real specimens in the cited paper.</>
+    : <><strong className="text-lex-body">Illustration.</strong> A drawing that explains the idea. It is not evidence; the cited papers are.</>}</p>
+);
+
+const hasSource = (sourceId: string): boolean => interactiveReference.sources.some((item) => item.id === sourceId);
+
 function shortName(sourceId: string): string {
   const source = interactiveReference.sources.find((item) => item.id === sourceId);
-  if (!source) return 'Source missing';
+  if (!source) return '';
   const names = (source.authors ?? []).map((author) => author.replace(/ [A-Z]+$/, ''));
   const who = names.length > 2 ? `${names[0]} et al.` : names.join(' and ');
   return `${who} ${source.year}`;
@@ -33,7 +42,7 @@ export const Citations: React.FC<{ refs: EvidenceRef[]; onCite: (sourceId: strin
     {refs.map((ref, i) => (
       <li key={`${ref.sourceId}-${i}`}>
         {quotes && ref.quote ? <span>“<SciText text={ref.quote} />” </span> : null}
-        <button type="button" onClick={() => onCite(ref.sourceId)} className={`min-h-[44px] rounded-sm py-1 text-left font-medium text-lex-evidence underline underline-offset-2 ${FOCUS}`}>{shortName(ref.sourceId)}, {ref.locator}</button>
+        {hasSource(ref.sourceId) ? <button type="button" onClick={() => onCite(ref.sourceId)} className={`min-h-[44px] rounded-sm py-1 text-left font-medium text-lex-evidence underline underline-offset-2 ${FOCUS}`}>{shortName(ref.sourceId)}, {ref.locator}</button> : <span>Source missing, {ref.locator}</span>}
       </li>
     ))}
   </ul>

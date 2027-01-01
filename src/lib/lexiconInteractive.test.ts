@@ -7,7 +7,7 @@ import { famousLexiconSupplement } from '@/data/famousLexiconSupplement';
 import { entries as baseEntries } from '@/data/lexiconEntries';
 import { interactiveReference } from '@/data/lexiconInteractive';
 import { parseRoute } from '@/features/lexicon/lexiconRoute';
-import { buildTermIndex, getMaterial, linkTerms, matchesQuery, resolveTerm, validateReference, withPrototypeTerms } from './lexiconInteractive';
+import { buildTermIndex, getMaterial, isObservation, linkTerms, matchesQuery, resolveTerm, sharedNames, validateReference, withPrototypeTerms } from './lexiconInteractive';
 
 const entries = [...baseEntries, ...famousLexiconSupplement];
 const terms = withPrototypeTerms(entries);
@@ -27,6 +27,37 @@ describe('interactive reference data', () => {
     broken.media[0].credit = '';
     const problems = validateReference(broken, entries, Object.keys(scenes)).join('\n');
     for (const text of ['no evidence', 'missing-plate', 'missing-scene', 'missing-term', 'missing credit']) expect(problems).toContain(text);
+  });
+
+  const problemsAfter = (change: (reference: typeof interactiveReference) => void, records = entries) => {
+    const reference = structuredClone(interactiveReference);
+    change(reference);
+    return validateReference(reference, records, Object.keys(scenes));
+  };
+
+  it.each<[string, (reference: typeof interactiveReference) => void, string]>([
+    ['a citation to a missing paper', (r) => { r.concepts[0].evidence[0].sourceId = 'gone'; }, 'concept pollination: unknown source "gone"'],
+    ['a paper whose link is not a web address', (r) => { r.sources[0].url = 'javascript:alert(1)'; }, 'source chen-2021: broken link'],
+    ['a paper with a malformed DOI', (r) => { r.sources[0].doi = 'ece3.7242'; }, 'source chen-2021: broken link'],
+    ['a second concept for one term', (r) => { r.concepts.push(structuredClone(r.concepts[0])); }, 'concepts: duplicate term "pollination"'],
+    ['a second draft record for one term', (r) => { r.prototypeTerms.push(structuredClone(r.prototypeTerms[0])); }, 'prototype terms: duplicate term "pollination"'],
+    ['a name that two terms claim', (r) => { r.prototypeTerms[0].synonyms = ['Rostellum']; }, 'name "rostellum": claimed by pollination and rostellum'],
+    ['a plate with no picture', (r) => { r.plates[0].url = ''; }, 'plate OC-PLATE-005: missing picture or description'],
+    ['a drawing labelled as an observation', (r) => { r.plates[0].kind = 'annotated_photograph'; }, 'plate OC-PLATE-005: drawing labelled as an observation'],
+  ])('rejects %s', (_, change, problem) => {
+    expect(problemsAfter(change)).toContain(problem);
+  });
+
+  it('gives the same answer every time and in any record order', () => {
+    const run = (records: typeof entries) => problemsAfter((r) => { r.prototypeTerms[0].synonyms = ['Rostellum', 'Spur']; r.concepts[0].evidence = []; }, records);
+    const first = run(entries);
+    expect(first.length).toBeGreaterThan(0);
+    expect(run(entries)).toEqual(first);
+    expect([...run([...entries].reverse())].sort()).toEqual([...first].sort());
+  });
+
+  it('calls every draft plate an illustration and every published figure an observation', () => {
+    interactiveReference.plates.forEach((plate) => expect(isObservation(plate.kind), plate.id).toBe(plate.origin === 'published_figure'));
   });
 
   it('ships every published figure and video, and keeps draft plates out of the repository', () => {
@@ -63,6 +94,15 @@ describe('term index and links', () => {
     expect(resolveTerm(index, 'Column')).toBe('column');
     expect(resolveTerm(index, 'gynostemium')).toBe('column');
     expect(resolveTerm(index, 'not a term')).toBeUndefined();
+  });
+
+  it('links a name to neither term when two claim it', () => {
+    const rival = { ...entries[0], id: 'rival', slug: 'rival', preferred_term: 'Rival', synonyms: ['Rostellum'] };
+    expect(sharedNames(terms).size).toBe(0);
+    for (const records of [[...terms, rival], [rival, ...terms]]) {
+      expect(resolveTerm(buildTermIndex(records), 'rostellum')).toBeUndefined();
+      expect(resolveTerm(buildTermIndex(records), 'rival')).toBe('rival');
+    }
   });
 
   it('links each term once, never to itself, and preserves the text', () => {
