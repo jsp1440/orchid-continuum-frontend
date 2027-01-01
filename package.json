@@ -8,6 +8,7 @@
     "build": "vite build",
     "typecheck": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.node.json",
     "build:dev": "vite build --mode development",
+    "build:lexicon-prototype": "vite build --config vite.lexicon-prototype.config.ts",
     "lint": "eslint .",
     "preview": "vite preview",
     "test": "vitest run",

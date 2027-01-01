@@ -20,22 +20,22 @@ export const LiteratureEvidence: React.FC<{ records: LiteratureRecord[] }> = ({ 
       const doi = citationIdentifierParts({ title: record.title ?? '', doi: record.doi })[0];
       const source = sourceHref(record.url);
       return (
-        <li key={record.id} className="rounded-sm border border-stone-200 p-4">
-          <p className="font-medium text-stone-900">{record.title ?? 'Untitled literature record'}</p>
+        <li key={record.id} className="rounded-sm border border-lex-line p-4">
+          <p className="font-medium text-lex-strong">{record.title ?? 'Untitled literature record'}</p>
           {record.authors?.length || record.year || record.journal ? (
-            <p className="mt-1 text-sm text-stone-600">
+            <p className="mt-1 text-sm text-lex-muted">
               {[record.authors?.join(', '), record.year, record.journal].filter(Boolean).join(' · ')}
             </p>
           ) : null}
-          {record.summary ? <p className="mt-2 text-sm leading-relaxed text-stone-600">{record.summary}</p> : null}
+          {record.summary ? <p className="mt-2 text-sm leading-relaxed text-lex-muted">{record.summary}</p> : null}
           <div className="mt-2 flex flex-wrap gap-3 text-sm">
             {doi ? doi.url ? (
-              <a href={doi.url} target="_blank" rel="noopener noreferrer" className="text-[#6B3FA0] underline underline-offset-2">{doi.label}</a>
+              <a href={doi.url} target="_blank" rel="noopener noreferrer" className="text-lex-link underline underline-offset-2">{doi.label}</a>
             ) : <span>{doi.label} (link unavailable)</span> : null}
-            {source ? <a href={source} target="_blank" rel="noopener noreferrer" className="text-[#6B3FA0] underline underline-offset-2">Open source</a> : null}
-            {!doi?.url && !source ? <span className="text-stone-500">Source link unavailable</span> : null}
+            {source ? <a href={source} target="_blank" rel="noopener noreferrer" className="text-lex-link underline underline-offset-2">Open source</a> : null}
+            {!doi?.url && !source ? <span className="text-lex-faint">Source link unavailable</span> : null}
           </div>
-          <dl className="mt-3 space-y-1 text-xs text-stone-600">
+          <dl className="mt-3 space-y-1 text-xs text-lex-muted">
             <div><dt className="inline font-semibold">Review state: </dt><dd className="inline">{record.provenance?.validation_status ?? 'Not supplied'}</dd></div>
             {record.evidence_type ? <div><dt className="inline font-semibold">Evidence type: </dt><dd className="inline">{record.evidence_type}</dd></div> : null}
             {record.provenance?.source ? <div><dt className="inline font-semibold">Source: </dt><dd className="inline">{record.provenance.source}</dd></div> : null}

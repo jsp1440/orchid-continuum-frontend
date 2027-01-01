@@ -7,6 +7,7 @@ import { ResupinateComparison, ResupinationSequence } from './Schematics';
 import { RecoveredScientificSections } from './RecoveredScientificSections';
 import { LiteratureEvidence } from './LiteratureEvidence';
 import { VisionEvidenceSummary } from './VisionEvidenceSummary';
+import { InteractiveReferenceLink } from './interactive/InteractiveReferenceLink';
 import { Disclosure, MaturityChecklist, PendingNote, SectionHeading } from './ui';
 import { getLastSource } from '@/lib/lexiconService';
 import { CalyxAdaptiveWorkspace } from '@/features/calyx-workspace/CalyxAdaptiveWorkspace';
@@ -56,6 +57,8 @@ export const EntryView: React.FC<{ entry: LexiconEntry; onOpen: (slug: string) =
         <p className="text-[12px] text-stone-500">
           Displayed from: {entry.source_system ?? getLastSource()} · canonical records supersede migration fallback by slug.
         </p>
+
+        <InteractiveReferenceLink slug={entry.slug} />
 
         <section className="py-10">
           <SectionHeading eyebrow="Record maturity" title="What this concept record currently carries" />
