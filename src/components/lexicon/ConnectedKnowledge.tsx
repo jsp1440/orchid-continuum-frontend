@@ -1,5 +1,6 @@
 import React from 'react';
 import type { LexiconEntry, Relationship } from '@/data/types';
+import { publishedFigureFor } from './publishedFigures';
 import { PendingNote, SectionHeading } from './ui';
 
 const RELATIONSHIP_LABELS: Partial<Record<Relationship['predicate'], string>> = {
@@ -20,6 +21,7 @@ export const ConnectedKnowledge: React.FC<{ entry: LexiconEntry; onOpen: (slug: 
   const taxa = entry.example_taxa ?? [];
   const states = entry.character_states ?? [];
   const related = entry.related_terminology ?? [];
+  const publishedFigure = publishedFigureFor(entry.slug);
   const hasConnections = relationships.length || taxa.length || states.length || related.length || entry.broader_concept || entry.narrower_concepts?.length;
 
   return (
@@ -29,6 +31,14 @@ export const ConnectedKnowledge: React.FC<{ entry: LexiconEntry; onOpen: (slug: 
         title="How this concept connects across Orchid Continuum"
         lead="Connections are rendered from the active record. Canonical records do not inherit unreviewed migration relationships."
       />
+
+      {publishedFigure ? (
+        <div className="mt-5 rounded-sm border border-stone-200 bg-white p-3 text-sm text-stone-700">
+          <h3 className="text-[11px] font-semibold uppercase tracking-[.14em] text-[#4A7C59]">Published source figure</h3>
+          <p className="mt-1"><a href={`#${publishedFigure.anchorId}`} className="font-medium text-[#6B3FA0] underline underline-offset-2">{publishedFigure.label}</a></p>
+          <p className="mt-1 text-xs leading-relaxed text-stone-600">Shown on this page; not a stored relationship and not yet reviewed by a botanist.</p>
+        </div>
+      ) : null}
 
       {!hasConnections ? (
         <div className="mt-5"><PendingNote label="Connected knowledge awaiting canonical enrichment" /></div>

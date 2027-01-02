@@ -7,6 +7,8 @@ import { ResupinateComparison, ResupinationSequence } from './Schematics';
 import { RecoveredScientificSections } from './RecoveredScientificSections';
 import { LiteratureEvidence } from './LiteratureEvidence';
 import { VisionEvidenceSummary } from './VisionEvidenceSummary';
+import { VelamenEvidence } from './VelamenEvidence';
+import { publishedFigureFor } from './publishedFigures';
 import { Disclosure, MaturityChecklist, PendingNote, SectionHeading } from './ui';
 import { getLastSource } from '@/lib/lexiconService';
 import { CalyxAdaptiveWorkspace } from '@/features/calyx-workspace/CalyxAdaptiveWorkspace';
@@ -23,6 +25,7 @@ const jumpTo = (id: string) => {
 
 export const EntryView: React.FC<{ entry: LexiconEntry; onOpen: (slug: string) => void; onBrowse: () => void }> = ({ entry, onOpen, onBrowse }) => {
   const isResupination = entry.slug === 'resupination';
+  const publishedFigure = publishedFigureFor(entry.slug);
   const [depth, setDepth] = useState<Depth>('basic');
 
   useEffect(() => {
@@ -76,6 +79,8 @@ export const EntryView: React.FC<{ entry: LexiconEntry; onOpen: (slug: string) =
                 ) : null}
               </div>
             </section>
+
+            <VelamenEvidence conceptSlug={entry.slug} />
 
             {isResupination ? (
               <section className="rounded-sm border border-stone-200 bg-white p-6">
@@ -149,6 +154,12 @@ export const EntryView: React.FC<{ entry: LexiconEntry; onOpen: (slug: string) =
                 {entry.literature?.length ? (
                   <LiteratureEvidence records={entry.literature} />
                 ) : <PendingNote label={entry.literature_status ?? 'Verified literature links awaiting enrichment'} />}
+                {publishedFigure ? (
+                  <div>
+                    <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-[.14em] text-[#4A7C59]">Source of the figure on this page</h3>
+                    <LiteratureEvidence records={[publishedFigure.source]} />
+                  </div>
+                ) : null}
                 <div className="rounded-sm bg-stone-50 p-4 text-sm text-stone-600">
                   <strong className="text-stone-800">Provenance:</strong> {entry.provenance?.source ?? entry.source_system ?? 'No provenance statement supplied yet.'}
                 </div>
