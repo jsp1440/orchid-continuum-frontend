@@ -1,5 +1,6 @@
 import React from 'react';
 import type { LexiconEntry } from '@/data/types';
+import { publishedFigureFor } from './publishedFigures';
 import { ResupinationSequence } from './Schematics';
 import { AssetKindLabel, CertaintyChip, PendingNote, ReviewStateChip } from './ui';
 
@@ -103,6 +104,7 @@ export const EntryHero: React.FC<{
 }> = ({ entry, depth, onDepth, onBrowse, onJump }) => {
   const resupinationAsset = entry.assets?.find((asset) => asset.schematic === 'resupination-sequence');
   const primaryAsset = resupinationAsset ?? entry.assets?.find((asset) => Boolean(asset.url)) ?? entry.assets?.[0];
+  const publishedFigure = primaryAsset ? undefined : publishedFigureFor(entry.slug);
 
   return (
     <header className="relative overflow-hidden border-b border-[#E4DCCB] bg-[#F7F2E7]">
@@ -173,12 +175,17 @@ export const EntryHero: React.FC<{
           <figure className="rounded-sm border border-[#E4DCCB] bg-white/85 p-4 sm:p-5">
             <figcaption className="mb-3 flex flex-wrap items-center gap-2">
               {primaryAsset ? <AssetKindLabel kind={primaryAsset.kind} /> : null}
-              <span className="text-xs text-stone-600">{primaryAsset?.title ?? 'Illustration in development'}</span>
+              <span className="text-xs text-stone-600">{primaryAsset?.title ?? (publishedFigure ? 'Published source figure' : 'Illustration in development')}</span>
             </figcaption>
             {resupinationAsset ? (
               <ResupinationSequence />
             ) : primaryAsset?.url ? (
               <img src={primaryAsset.url} alt={primaryAsset.alt_text ?? primaryAsset.title ?? entry.preferred_term} className="mx-auto max-h-[520px] w-auto max-w-full object-contain" />
+            ) : publishedFigure ? (
+              <p className="rounded-sm border border-stone-300 bg-stone-50/70 px-3 py-2 text-sm leading-relaxed text-stone-700">
+                <a href={`#${publishedFigure.anchorId}`} className="font-medium text-[#6B3FA0] underline underline-offset-2">See the published micrographs</a>
+                {' '}on this page. A labelled teaching figure for this concept has not been produced.
+              </p>
             ) : (
               <PendingNote label="Illustration in development" detail="A labelled teaching figure for this concept has not yet been migrated or produced." />
             )}

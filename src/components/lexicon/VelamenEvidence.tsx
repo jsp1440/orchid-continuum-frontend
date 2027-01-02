@@ -6,7 +6,7 @@ const imageUrl = 'https://media.springernature.com/lw685/springer-static/image/a
 
 const panels = [
   { id: 'cross', label: 'Cross section', panel: 'b', x: 345, y: 0, width: 340, height: 230, scale: 100, description: 'Cut across the root: the section shows the outlines of the velamen cells.' },
-  { id: 'longitudinal', label: 'Longitudinal section', panel: 'c', x: 0, y: 237, width: 340, height: 232, scale: 50, description: 'Cut along the root: the section shows cells extended along the root’s length.' },
+  { id: 'longitudinal', label: 'Longitudinal section', panel: 'c', x: 0, y: 237, width: 340, height: 232, scale: 50, description: 'Cut along the root. The paper estimates velamen cells in this species are about 1.5 times as long as they are wide.' },
 ] as const;
 
 const choices = [
@@ -24,7 +24,7 @@ function VelamenMicrographs() {
   const [unavailable, setUnavailable] = useState(false);
   const visible = panels.filter((panel) => view === 'both' || view === panel.id);
   return (
-    <section aria-labelledby="velamen-micrographs-title" className="rounded-sm border border-stone-200 bg-white p-4 sm:p-6">
+    <section id="velamen-micrographs" aria-labelledby="velamen-micrographs-title" className="scroll-mt-24 rounded-sm border border-stone-200 bg-white p-4 sm:p-6">
       <p className="text-xs font-semibold uppercase tracking-wider text-[#3C664A]">Observed anatomy · electron microscopy</p>
       <h2 id="velamen-micrographs-title" className="mt-2 text-2xl font-semibold text-stone-900">Inside an orchid root</h2>
       <p className="mt-2 text-sm leading-relaxed text-stone-700">
