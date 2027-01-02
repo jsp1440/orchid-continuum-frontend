@@ -19,6 +19,7 @@ import {
   buildStructuredWorkspacePreview,
   DEFAULT_PROJECT_ID,
   formatUploadedFileSize,
+  isCalyxPdfNamedOrDeclared,
   isCalyxPdfWorkspaceFile,
   isCalyxTextWorkspaceFile,
   normalizeProjectId,
@@ -548,7 +549,7 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
   const [uploadedFiles, setUploadedFiles] = useState<File[]>([]);
   const [selectedAttachmentIndex, setSelectedAttachmentIndex] = useState<number | null>(null);
   const [workspaceStatus, setWorkspaceStatus] = useState<string | null>(null);
-  const [fileTextContent, setFileTextContent] = useState<string | null>(null);
+  const [attachmentText, setAttachmentText] = useState<{ file: File; text: string } | null>(null);
   const [documentContext, setDocumentContext] = useState("");
   const [selectedDocumentText, setSelectedDocumentText] = useState("");
   const [conversations, setConversations] = useState<Array<{ conversation_id: string; title?: string | null; created_at: string; message_count?: number }>>([]);
@@ -632,8 +633,13 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
     setWorkspaceStatus("Uncertain turn will not be resent. You can ask a new question.");
   };
   const selectedAttachment = selectedAttachmentIndex === null ? null : uploadedFiles[selectedAttachmentIndex] ?? null;
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [pdfPreviewRefused, setPdfPreviewRefused] = useState(false);
+  // Text and previews are stored with the file they came from, so one file's
+  // content is never shown or sent under another file's name.
+  const fileTextContent = attachmentText && attachmentText.file === selectedAttachment ? attachmentText.text : null;
+  const [attachmentPreview, setAttachmentPreview] = useState<{ file: File; url: string | null } | null>(null);
+  const currentPreview = attachmentPreview && attachmentPreview.file === selectedAttachment ? attachmentPreview : null;
+  const previewUrl = currentPreview?.url ?? null;
+  const pdfPreviewRefused = currentPreview !== null && currentPreview.url === null;
   const structuredPreview = useMemo(
     () => selectedAttachment && fileTextContent ? buildStructuredWorkspacePreview(selectedAttachment.name, fileTextContent) : null,
     [fileTextContent, selectedAttachment],
@@ -658,7 +664,7 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
     if (!preserveRoutedQuestion) setMessage("");
     setUploadedFiles([]);
     setSelectedAttachmentIndex(null);
-    setFileTextContent(null);
+    setAttachmentText(null);
     setDocumentContext("");
     setSelectedDocumentText("");
     setWorkspaceOutputsByMessage({});
@@ -758,40 +764,41 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
   useEffect(() => { scrollAnchorRef.current?.scrollIntoView({ behavior: "smooth" }); }, [conversation?.messages, submitting, workspaceStatus]);
 
   useEffect(() => {
-    setPreviewUrl(null);
-    setPdfPreviewRefused(false);
+    setAttachmentPreview(null);
     if (!selectedAttachment) return;
     if (isCalyxPdfWorkspaceFile(selectedAttachment)) {
       let cancelled = false;
       let pdfUrl: string | null = null;
       createCalyxPdfPreviewBlob(selectedAttachment).then((blob) => {
         if (cancelled) return;
-        if (!blob) { setPdfPreviewRefused(true); return; }
+        if (!blob) { setAttachmentPreview({ file: selectedAttachment, url: null }); return; }
         pdfUrl = URL.createObjectURL(blob);
-        setPreviewUrl(pdfUrl);
-      }).catch(() => { if (!cancelled) setPdfPreviewRefused(true); });
+        setAttachmentPreview({ file: selectedAttachment, url: pdfUrl });
+      }).catch(() => { if (!cancelled) setAttachmentPreview({ file: selectedAttachment, url: null }); });
       return () => { cancelled = true; if (pdfUrl) URL.revokeObjectURL(pdfUrl); };
     }
     if (!selectedAttachment.type.startsWith("image/")) return;
     const objectUrl = URL.createObjectURL(selectedAttachment);
-    setPreviewUrl(objectUrl);
+    setAttachmentPreview({ file: selectedAttachment, url: objectUrl });
     return () => { URL.revokeObjectURL(objectUrl); };
   }, [selectedAttachment]);
 
   useEffect(() => {
-    setFileTextContent(null);
+    setAttachmentText(null);
     setSelectedDocumentText("");
     setDocumentContext("");
     if (!selectedAttachment) return;
     if (isCalyxPdfWorkspaceFile(selectedAttachment)) {
       const controller = new AbortController();
-      setWorkspaceStatus("Extracting selectable PDF text locally…");
+      let pdfStatus: string;
+      const reportPdfStatus = (status: string) => { pdfStatus = status; setWorkspaceStatus(status); };
+      reportPdfStatus("Extracting selectable PDF text locally…");
       void import("@/lib/calyxPdfText")
         .then(({ extractCalyxPdfText }) => extractCalyxPdfText(selectedAttachment, controller.signal))
         .then(({ text, truncated }) => {
           if (controller.signal.aborted) return;
-          setFileTextContent(text);
-          setWorkspaceStatus(
+          setAttachmentText({ file: selectedAttachment, text });
+          reportPdfStatus(
             text
               ? truncated
                 ? "PDF text extracted locally; the preview is bounded to 100 pages and 512 KB."
@@ -801,14 +808,18 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
         })
         .catch((error: unknown) => {
           if (controller.signal.aborted) return;
-          setFileTextContent("");
-          setWorkspaceStatus(
+          setAttachmentText({ file: selectedAttachment, text: "" });
+          reportPdfStatus(
             error instanceof Error
               ? error.message
               : "PDF text could not be extracted. The paper remains available in the viewer.",
           );
         });
-      return () => { controller.abort(); };
+      return () => {
+        controller.abort();
+        // Clear this PDF's status, but keep any newer message.
+        setWorkspaceStatus((current) => current === pdfStatus ? null : current);
+      };
     }
     if (!isCalyxTextWorkspaceFile(selectedAttachment)) return;
     let cancelled = false;
@@ -816,9 +827,9 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
     previewBlob.text().then((content) => {
       if (!cancelled) {
         const truncated = selectedAttachment.size > MAX_TEXT_WORKSPACE_PREVIEW_BYTES;
-        setFileTextContent(truncated ? `${content}\n\n[Preview truncated at ${formatUploadedFileSize(MAX_TEXT_WORKSPACE_PREVIEW_BYTES)}.]` : content);
+        setAttachmentText({ file: selectedAttachment, text: truncated ? `${content}\n\n[Preview truncated at ${formatUploadedFileSize(MAX_TEXT_WORKSPACE_PREVIEW_BYTES)}.]` : content });
       }
-    }).catch(() => { if (!cancelled) setFileTextContent(null); });
+    }).catch(() => { if (!cancelled) setAttachmentText(null); });
     return () => { cancelled = true; };
   }, [selectedAttachment]);
 
@@ -1021,7 +1032,7 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
     submissionLockRef.current = null;
     setUploadedFiles([]);
     setSelectedAttachmentIndex(null);
-    setFileTextContent(null);
+    setAttachmentText(null);
     setDocumentContext("");
     setSelectedDocumentText("");
     clearCalyxWorkspacePreferences();
@@ -1309,6 +1320,8 @@ export default function CalyxWorkspace({ initialQuestion = "" }: { initialQuesti
                   <textarea className="min-h-24 w-full rounded-lg border bg-background px-3 py-2 text-sm" onChange={(event) => { resetRetryConfirmation(); setDocumentContext(event.target.value); }} placeholder="Paste a paper excerpt or dataset rows to ground the next CALYX turn." value={documentContext} />
                   <div className="flex justify-end"><button className="rounded-md border px-3 py-2 text-xs hover:bg-muted disabled:opacity-50" disabled={!documentContext.trim()} onClick={addPastedDocumentContext} type="button">Add excerpt to message</button></div>
                 </div>
+              ) : isCalyxPdfNamedOrDeclared(selectedAttachment) ? (
+                <p className="mt-4 text-sm text-muted-foreground">This file is named like a PDF but was not identified as one, so it is not shown.</p>
               ) : (
                 <p className="mt-4 text-sm text-muted-foreground">Preview is available tonight for PDFs, images, and text-oriented research files. Backend upload and canonical rendering remain blocked until the CALYX file contract is deployed.</p>
               )}

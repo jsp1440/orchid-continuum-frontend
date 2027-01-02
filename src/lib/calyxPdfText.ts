@@ -66,6 +66,10 @@ export async function extractCalyxPdfText(
     }
 
     return { text: pages.join(""), truncated };
+  } catch (error) {
+    // Destroying the loading task rejects pending reads with a PDF.js error.
+    if (signal?.aborted) throw abortError();
+    throw error;
   } finally {
     signal?.removeEventListener("abort", cancel);
     await destroy();

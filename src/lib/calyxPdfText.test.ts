@@ -80,7 +80,34 @@ describe("extractCalyxPdfText", () => {
 
     controller.abort();
 
-    await expect(extraction).rejects.toThrow("PDF task aborted");
+    await expect(extraction).rejects.toMatchObject({ name: "AbortError" });
     expect(destroy).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports an AbortError when cancelled during a page read", async () => {
+    let rejectRead!: (reason: Error) => void;
+    const getTextContent = vi.fn(() => new Promise((_, reject) => { rejectRead = reject; }));
+    const destroy = vi.fn(async () => { rejectRead(new Error("Transport destroyed")); });
+    pdfjs.getDocument.mockReturnValue({
+      promise: Promise.resolve({ numPages: 1, getPage: async () => ({ getTextContent }) }),
+      destroy,
+    });
+    const controller = new AbortController();
+    const extraction = extractCalyxPdfText(pdfFile(), controller.signal);
+    await vi.waitFor(() => expect(getTextContent).toHaveBeenCalled());
+
+    controller.abort();
+
+    await expect(extraction).rejects.toMatchObject({ name: "AbortError" });
+    expect(destroy).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the PDF library error when nothing was cancelled", async () => {
+    pdfjs.getDocument.mockReturnValue({
+      promise: Promise.reject(new Error("Invalid PDF structure.")),
+      destroy: vi.fn(async () => undefined),
+    });
+
+    await expect(extractCalyxPdfText(pdfFile(), new AbortController().signal)).rejects.toThrow("Invalid PDF structure.");
   });
 });

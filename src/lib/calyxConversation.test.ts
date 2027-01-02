@@ -93,8 +93,8 @@ describe("calyxConversation helpers", () => {
     }
   });
 
-  it("sends PDF text only after an excerpt is selected", () => {
-    const paper = { name: "paper.pdf", type: "application/pdf", size: 9 } as File;
+  it.each(["application/pdf", "application/octet-stream", "text/plain", ""])("sends PDF text only after an excerpt is selected (declared type: %s)", (type) => {
+    const paper = { name: "paper.pdf", type, size: 9 } as File;
     const send = (selectedDocumentText: string) =>
       buildCalyxTurnContext({
         projectId: "lab",

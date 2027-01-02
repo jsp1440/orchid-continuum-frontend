@@ -1297,7 +1297,91 @@ describe("CalyxWorkspace conversation lifecycle", () => {
 
     expect(container.querySelector("iframe")).toBeNull();
     expect(URL.createObjectURL).not.toHaveBeenCalled();
-    if (type !== "text/html") expect(container.textContent).toContain("This file is not a readable PDF, so it is not shown.");
+    expect(container.textContent).toContain(
+      type === "text/html"
+        ? "This file is named like a PDF but was not identified as one, so it is not shown."
+        : "This file is not a readable PDF, so it is not shown.",
+    );
+  });
+
+  describe("switching away from an attached PDF", () => {
+    const attach = async (...files: File[]) => {
+      const input = container.querySelector('input[type="file"]') as HTMLInputElement;
+      Object.defineProperty(input, "files", { configurable: true, value: files });
+      await act(async () => { input.dispatchEvent(new Event("change", { bubbles: true })); });
+      await flush(4);
+    };
+    const paper = () => new File(["%PDF-1.7 body"], "paper.pdf", { type: "application/pdf" });
+
+    it.each(["select an image", "remove the PDF"])("clears the extraction status (%s)", async (action) => {
+      mocks.extractPdfText.mockReturnValue(new Promise(() => undefined));
+      await act(async () => { root.render(<MemoryRouter><CalyxWorkspace /></MemoryRouter>); });
+      await flush(3);
+      await attach(paper(), ...(action === "select an image" ? [new File(["x"], "flower.png", { type: "image/png" })] : []));
+      expect(container.textContent).toContain("Extracting selectable PDF text locally…");
+
+      await act(async () => { getButton(container, action === "select an image" ? "flower.png" : "Remove").click(); });
+      await flush(3);
+
+      expect(container.textContent).not.toContain("Extracting selectable PDF text locally…");
+    });
+
+    it("never renders one file's preview under another file's name", async () => {
+      let nextUrl = 0;
+      vi.mocked(URL.createObjectURL).mockImplementation(() => `about:blank#${nextUrl += 1}`);
+      await act(async () => { root.render(<MemoryRouter><CalyxWorkspace /></MemoryRouter>); });
+      await flush(3);
+      await attach(
+        new File(["a"], "first.png", { type: "image/png" }),
+        new File(["b"], "second.png", { type: "image/png" }),
+      );
+      const shown: string[] = [];
+      const record = () => {
+        const image = container.querySelector("img.object-contain");
+        if (image) shown.push(`${image.getAttribute("alt")} ${image.getAttribute("src")}`);
+      };
+      record();
+      const observer = new MutationObserver(record);
+      observer.observe(container, { attributes: true, childList: true, subtree: true });
+      const setAttribute = vi.spyOn(Element.prototype, "setAttribute").mockImplementation(function (this: Element, name, value) {
+        const attribute = document.createAttribute(name);
+        attribute.value = String(value);
+        this.setAttributeNode(attribute);
+        if (name === "alt" || name === "src") shown.push(`${this.getAttribute("alt")} ${this.getAttribute("src")}`);
+      });
+      await act(async () => { getButton(container, "second.png").click(); });
+      await flush(3);
+      observer.disconnect();
+      setAttribute.mockRestore();
+      record();
+
+      expect(shown).toContain("first.png about:blank#1");
+      expect(shown.at(-1)).toBe("second.png about:blank#2");
+      expect(shown).not.toContain("second.png about:blank#1");
+    });
+
+    it("does not send the PDF's text with a file selected after it", async () => {
+      mocks.extractPdfText.mockResolvedValue({ text: "PRIVATE UNPUBLISHED RESULT", truncated: false });
+      mocks.createCalyxConversation.mockResolvedValue(buildConversation("switch-thread"));
+      mocks.sendCalyxTurn.mockRejectedValue(new Error("stop here"));
+      await act(async () => { root.render(<MemoryRouter><CalyxWorkspace /></MemoryRouter>); });
+      await flush(3);
+      await attach(paper(), new File(["%PDF-1.7 other"], "other.pdf", { type: "application/octet-stream" }));
+      expect(container.textContent).toContain("PRIVATE UNPUBLISHED RESULT");
+
+      await act(async () => { getButton(container, "other.pdf").click(); });
+      await flush(3);
+      expect(container.textContent).not.toContain("PRIVATE UNPUBLISHED RESULT");
+      await act(async () => { mocks.pushTranscript("What is a pseudobulb?"); });
+      await act(async () => {
+        container.querySelector("form")?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+      });
+      await flush(4);
+
+      const sent = JSON.stringify([mocks.createCalyxConversation.mock.calls, mocks.sendCalyxTurn.mock.calls]);
+      expect(sent).toContain("other.pdf");
+      expect(sent).not.toContain("PRIVATE UNPUBLISHED RESULT");
+    });
   });
 
   it("does not send the text of an attached PDF with an unrelated message", async () => {

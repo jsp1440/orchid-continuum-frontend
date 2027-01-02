@@ -101,6 +101,11 @@ export function isCalyxPdfWorkspaceFile(file: Pick<File, "name" | "type">) {
   return /\.pdf$/i.test(file.name);
 }
 
+/** True for any sign of a PDF. Broader than isCalyxPdfWorkspaceFile, so text is withheld when the two disagree. */
+export function isCalyxPdfNamedOrDeclared(file: Pick<File, "name" | "type">) {
+  return file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+}
+
 const PDF_SIGNATURE = "%PDF-";
 
 /**
@@ -462,7 +467,7 @@ export function buildCalyxTurnContext(options: {
           // PDF text is extracted as soon as a paper is attached, so it is sent
           // only when the person selects an excerpt or adds it to the message.
           visible_text_excerpt:
-            !trimmedSelection && trimmedFileExcerpt && !isCalyxPdfWorkspaceFile(options.selectedAttachment)
+            !trimmedSelection && trimmedFileExcerpt && !isCalyxPdfNamedOrDeclared(options.selectedAttachment)
               ? trimmedFileExcerpt.slice(0, MAX_WORKSPACE_CONTEXT_CHARACTERS)
               : undefined,
         }
