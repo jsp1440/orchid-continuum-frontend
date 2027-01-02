@@ -111,22 +111,26 @@ describe('binding a queued issue from the issue side', () => {
     expect(plan.unboundQueued).not.toContain(703);
   });
 
-  // A data assertion, not a behavioural one: it measures the gap, it does not
-  // exercise the planner. The graph-side lookup it describes is covered by the
-  // pre-existing dispatch tests, which go red when it is removed.
-  it('records how few nodes the graph itself binds', () => {
-    let nodes = 0;
-    const bound = new Set<number>();
-    const walk = (node: typeof COMPLETION_GRAPH) => {
-      nodes += 1;
-      (node.issues ?? []).forEach(ref => bound.add(Number(ref.replace(/\D/g, ''))));
-      node.children.forEach(walk);
-    };
-    walk(COMPLETION_GRAPH);
+  it('keeps product acceptance references out of executable queue bindings', () => {
+    const plan = buildGraphDispatchPlan({ queuedIssueNumbers: [243, 871], now: NOW });
+    expect(plan.issues).toEqual([]);
+    expect(plan.unboundQueued).toEqual([243, 871]);
+    expect(plan.unreachableQueued).toEqual([]);
+  });
 
-    // Six of 123. The issue-side binding now connects the real Featured Genus sentinel to its canonical graph leaf; cap-research-evidence-chain added the 120th node and cap-kg-evidence-gap-research-missions the 121st; the 2026-09-26 reconciliation added cap-relationship-interaction-discovery and cap-vision-lexicon-evidence-summary, and bound #788 to gate-journey-research-atlas.
-    expect(nodes).toBe(123);
-    expect([...bound].sort((a, b) => a - b)).toEqual([47, 171, 525, 528, 660, 788]);
+  it('continues the existing Buying Companion queue item under its stable node ID', () => {
+    const nodeId = 'cap-buying-companion-11';
+    const plan = buildGraphDispatchPlan({
+      queuedIssueNumbers: [808, 807], declaredNodesByIssue: { 808: [nodeId] }, now: NOW,
+    });
+    expect(plan.leaves).toContainEqual(expect.objectContaining({ nodeId, issueNumber: 807 }));
+    expect(plan.issues).toEqual([807]);
+
+    const replacement = buildGraphDispatchPlan({
+      queuedIssueNumbers: [808], declaredNodesByIssue: { 808: [nodeId] }, now: NOW,
+    });
+    expect(replacement.issues).toEqual([]);
+    expect(replacement.untrackedLeaves).not.toContainEqual(expect.objectContaining({ nodeId }));
   });
 
   it('admits a graph-bound issue without any declaration', () => {

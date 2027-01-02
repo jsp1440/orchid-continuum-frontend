@@ -1,6 +1,7 @@
 #!/usr/bin/env npx tsx
 
 import { COMPLETION_GRAPH } from '../src/lib/completion-graph/completionGraphData';
+import { getLeaves } from '../src/lib/completion-graph/graphOps';
 import { selectAdmissibleLeaf } from '../src/lib/completion-graph/scheduler';
 import type { CompletionNode } from '../src/lib/completion-graph/types';
 
@@ -149,6 +150,7 @@ function indexNamedBy(root: CompletionNode, declared: ReadonlyMap<string, number
     namedBy.set(issue, nodes);
   };
   const walk = (node: CompletionNode) => {
+    if (node.queuedIssue !== undefined) add(node.queuedIssue, node.id);
     for (const ref of node.issues ?? []) {
       const issue = issueNumberFromRef(ref);
       if (issue !== null) add(issue, node.id);
@@ -162,6 +164,7 @@ function indexNamedBy(root: CompletionNode, declared: ReadonlyMap<string, number
 
 /** Every queued issue a node names, graph side first, in declaration order. */
 function trackedQueuedIssues(node: CompletionNode, queued: ReadonlySet<number>, declared: ReadonlyMap<string, number[]>): number[] {
+  if (node.queuedIssue !== undefined) return queued.has(node.queuedIssue) ? [node.queuedIssue] : [];
   const found: number[] = [];
   for (const ref of node.issues ?? []) {
     const issue = issueNumberFromRef(ref);
@@ -199,6 +202,15 @@ export function buildGraphDispatchPlan(input: GraphDispatchPlanInput = {}, root:
   const { declared, unknown, unadmissible } = indexDeclarations(root, input.declaredNodesByIssue ?? {});
   const namedBy = indexNamedBy(root, declared);
   const graph = cloneGraph(root);
+  // Carry existing queue work through the ranker without changing canonical
+  // acceptance status or making the leaf eligible for new issue discovery.
+  for (const leaf of getLeaves(graph)) {
+    if (leaf.status === 'UNKNOWN' && leaf.queuedIssue !== undefined && queued.has(leaf.queuedIssue)) {
+      leaf.status = 'PARTIAL';
+      // Retain ordinary queue priority for the legacy issue.
+      leaf.priority = undefined;
+    }
+  }
   for (const id of input.occupiedNodeIds ?? []) {
     const node = findNode(graph, id);
     if (node) node.status = 'OWNER_ACTION';

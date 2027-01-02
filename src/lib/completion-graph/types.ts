@@ -85,6 +85,8 @@ export type CompletionNode = {
   gateScores?: AcceptanceGateScores;
   evidence: Evidence[];
   issues?: string[];
+  /** Existing local issue eligible for queue admission while this leaf remains unscored. */
+  queuedIssue?: number;
   prs?: string[];
   blockers?: string[];
   ownerActions?: string[];
