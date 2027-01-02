@@ -24,7 +24,14 @@ export function readCalyxWorkspacePreferences(): CalyxWorkspacePreferences | nul
   }
 }
 
-export function writeCalyxWorkspacePreferences(preferences: CalyxWorkspacePreferences): boolean {
+export type CalyxWorkspaceSnapshot = {
+  conversationId: string | undefined;
+  projectId: string;
+  speakReplies: boolean;
+};
+
+// Save the complete current snapshot; undefined explicitly clears the old conversation.
+export function writeCalyxWorkspacePreferences(preferences: CalyxWorkspaceSnapshot): boolean {
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(preferences));
     return true;

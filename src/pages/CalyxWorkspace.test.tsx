@@ -433,6 +433,14 @@ describe("CalyxWorkspace conversation lifecycle", () => {
   });
 
   it("mounts and resets a thread while browser storage access throws", async () => {
+    const threadId = "storage-denied-thread";
+    const question = "Storage-denied test question";
+    const answer = "Storage-denied test answer";
+    const result = buildTurnResult(threadId, answer);
+    const operatorMessage = { ...result.operator_message, content: question };
+    mocks.createCalyxConversation.mockResolvedValue(buildConversation(threadId));
+    mocks.sendCalyxTurn.mockResolvedValue({ ...result, operator_message: operatorMessage });
+    mocks.getCalyxConversation.mockResolvedValue(buildConversation(threadId, [operatorMessage, result.calyx_message]));
     const descriptor = Object.getOwnPropertyDescriptor(window, "localStorage")!;
     Object.defineProperty(window, "localStorage", {
       configurable: true,
@@ -444,9 +452,24 @@ describe("CalyxWorkspace conversation lifecycle", () => {
       });
       await flush(3);
       expect(mocks.loadCalyxWorkspace).toHaveBeenCalled();
-      expect(container.querySelector("textarea")).not.toBeNull();
+      await act(async () => { mocks.pushTranscript(question); });
+      await act(async () => {
+        container.querySelector("form")?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+      });
+      await flush(4);
+      expect(mocks.createCalyxConversation).toHaveBeenCalledTimes(1);
+      expect(mocks.sendCalyxTurn).toHaveBeenCalledWith(threadId, expect.objectContaining({ message: question }));
+      expect(getContextValue(container, "Conversation")).toBe(threadId);
+      expect(container.textContent).toContain(question);
+      expect(container.textContent).toContain(answer);
+      await act(async () => { mocks.pushTranscript("Unsaved draft"); });
+      expect(container.querySelector<HTMLTextAreaElement>("#calyx-message")?.value).toBe("Unsaved draft");
       await act(async () => { getButton(container, "New conversation").click(); });
-      expect(container.querySelector("textarea")).not.toBeNull();
+      await flush(2);
+      expect(getContextValue(container, "Conversation")).toBe("Not started yet");
+      expect(container.textContent).not.toContain(question);
+      expect(container.textContent).not.toContain(answer);
+      expect(container.querySelector<HTMLTextAreaElement>("#calyx-message")?.value).toBe("");
     } finally {
       Object.defineProperty(window, "localStorage", descriptor);
     }

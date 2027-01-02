@@ -35,6 +35,14 @@ describe("CALYX workspace preference storage", () => {
     expect(readCalyxWorkspacePreferences()).toEqual({});
   });
 
+  it("replaces the snapshot and clears a previous thread without losing current preferences", () => {
+    expect(writeCalyxWorkspacePreferences({ conversationId: "old-thread", projectId: "old", speakReplies: true })).toBe(true);
+    expect(writeCalyxWorkspacePreferences({ conversationId: undefined, projectId: "current", speakReplies: false })).toBe(true);
+    const restored = readCalyxWorkspacePreferences();
+    expect(restored).toEqual({ projectId: "current", speakReplies: false });
+    expect(restored).not.toHaveProperty("conversationId");
+  });
+
   it("rejects malformed or non-object saved preferences", () => {
     window.localStorage.setItem(STORAGE_KEY, "{");
     expect(readCalyxWorkspacePreferences()).toBeNull();
@@ -52,7 +60,7 @@ describe("CALYX workspace preference storage", () => {
     });
 
     expect(readCalyxWorkspacePreferences()).toBeNull();
-    expect(writeCalyxWorkspacePreferences({ projectId: "project-1" })).toBe(false);
+    expect(writeCalyxWorkspacePreferences({ conversationId: undefined, projectId: "project-1", speakReplies: false })).toBe(false);
     expect(clearCalyxWorkspacePreferences()).toBe(false);
   });
 
