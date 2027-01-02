@@ -95,6 +95,26 @@ export function isCalyxTextWorkspaceFile(file: Pick<File, "name" | "type">) {
   return TEXT_WORKSPACE_MIME_TYPES.has(file.type) || /\.(txt|md|csv|tsv|json)$/i.test(file.name);
 }
 
+export function isCalyxPdfWorkspaceFile(file: Pick<File, "name" | "type">) {
+  // A declared type outranks the name: "paper.pdf" declared as text/html is not a PDF.
+  if (file.type) return file.type === "application/pdf";
+  return /\.pdf$/i.test(file.name);
+}
+
+const PDF_SIGNATURE = "%PDF-";
+
+/**
+ * The bytes to preview for a PDF, or null when the file is not one.
+ *
+ * The result is always labelled application/pdf, so a browser opens it in its
+ * PDF viewer and can never read it as a page that runs with this site's access.
+ */
+export async function createCalyxPdfPreviewBlob(file: File) {
+  if (!isCalyxPdfWorkspaceFile(file)) return null;
+  const start = await file.slice(0, PDF_SIGNATURE.length).text();
+  return start === PDF_SIGNATURE ? new Blob([file], { type: "application/pdf" }) : null;
+}
+
 export function buildCalyxDocumentContextPrompt(fileName: string, text: string) {
   const trimmed = text.trim();
   if (!trimmed) return "";
@@ -439,8 +459,10 @@ export function buildCalyxTurnContext(options: {
           selected_text_excerpt: trimmedSelection
             ? trimmedSelection.slice(0, MAX_WORKSPACE_CONTEXT_CHARACTERS)
             : undefined,
+          // PDF text is extracted as soon as a paper is attached, so it is sent
+          // only when the person selects an excerpt or adds it to the message.
           visible_text_excerpt:
-            !trimmedSelection && trimmedFileExcerpt
+            !trimmedSelection && trimmedFileExcerpt && !isCalyxPdfWorkspaceFile(options.selectedAttachment)
               ? trimmedFileExcerpt.slice(0, MAX_WORKSPACE_CONTEXT_CHARACTERS)
               : undefined,
         }

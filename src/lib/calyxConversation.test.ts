@@ -8,6 +8,8 @@ import {
   buildStructuredWorkspacePreview,
   DEFAULT_PROJECT_ID,
   formatUploadedFileSize,
+  createCalyxPdfPreviewBlob,
+  isCalyxPdfWorkspaceFile,
   isCalyxTextWorkspaceFile,
   normalizeProjectId,
   parseCalyxRouteContext,
@@ -62,6 +64,49 @@ describe("calyxConversation helpers", () => {
   it("recognizes text-friendly workspace attachments", () => {
     expect(isCalyxTextWorkspaceFile({ name: "paper.md", type: "" } as File)).toBe(true);
     expect(isCalyxTextWorkspaceFile({ name: "figure.png", type: "image/png" } as File)).toBe(false);
+  });
+
+  it("recognizes PDFs by their media type or file extension", () => {
+    expect(isCalyxPdfWorkspaceFile({ name: "paper.PDF", type: "" } as File)).toBe(true);
+    expect(isCalyxPdfWorkspaceFile({ name: "paper.bin", type: "application/pdf" } as File)).toBe(true);
+    expect(isCalyxPdfWorkspaceFile({ name: "notes.txt", type: "text/plain" } as File)).toBe(false);
+  });
+
+  it.each(["text/html", "image/svg+xml", "application/xhtml+xml", "text/plain", "application/octet-stream"])(
+    "does not treat a .pdf name as a PDF when the file is declared as %s",
+    async (type) => {
+      const file = new File(["%PDF-1.7"], "paper.pdf", { type });
+      expect(isCalyxPdfWorkspaceFile(file)).toBe(false);
+      expect(await createCalyxPdfPreviewBlob(file)).toBeNull();
+    },
+  );
+
+  it("previews only files that start like a PDF, always labelled as a PDF", async () => {
+    const page = "<!doctype html><script>parent.document.title = 'ran'</script>";
+    expect(await createCalyxPdfPreviewBlob(new File([page], "paper.pdf", { type: "" }))).toBeNull();
+    expect(await createCalyxPdfPreviewBlob(new File([page], "paper.pdf", { type: "application/pdf" }))).toBeNull();
+    expect(await createCalyxPdfPreviewBlob(new File([], "paper.pdf", { type: "application/pdf" }))).toBeNull();
+    for (const type of ["", "application/pdf"]) {
+      const blob = await createCalyxPdfPreviewBlob(new File(["%PDF-1.7 body"], "paper.pdf", { type }));
+      expect(blob?.type).toBe("application/pdf");
+      expect(blob?.size).toBe(13);
+    }
+  });
+
+  it("sends PDF text only after an excerpt is selected", () => {
+    const paper = { name: "paper.pdf", type: "application/pdf", size: 9 } as File;
+    const send = (selectedDocumentText: string) =>
+      buildCalyxTurnContext({
+        projectId: "lab",
+        uploadedFiles: [paper],
+        selectedAttachment: paper,
+        selectedDocumentText,
+        fileTextContent: "PRIVATE BODY and the chosen line",
+        routeSearch: "",
+      });
+    expect(JSON.stringify(send(""))).not.toContain("PRIVATE BODY");
+    expect(JSON.stringify(send("the chosen line"))).toContain("the chosen line");
+    expect(JSON.stringify(send("the chosen line"))).not.toContain("PRIVATE BODY");
   });
 
   it("builds a bounded document context prompt", () => {
